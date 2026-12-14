@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OpenPlayer 视觉稿 v0.1</title>
+<style>
+/* ---------- tokens ---------- */
+:root{
+  --black:#000000;      /* 片门黑：海报墙与播放器共用，OLED 省电，进出播放无跳变 */
+  --raise:#16140F;      /* 抬升面：底部导航、弹层 */
+  --screen:#ECE6DA;     /* 银幕白：主文字 */
+  --dim:#8C867B;        /* 灰片：次要文字 */
+  --rule:#2B2822;       /* 分隔 */
+  --gate:#E9B44C;       /* 片门光：只表示"看到哪了"（进度、继续） */
+  --seal:#A33A50;       /* 封条红：只表示"私密" */
+  --serif:"Noto Serif SC","Source Han Serif SC","Songti SC",serif;
+  --sans:"Noto Sans SC","Source Han Sans SC","PingFang SC",sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#5b5750;font-family:var(--sans);color:var(--screen);padding:40px;display:flex;gap:40px;align-items:flex-start;flex-wrap:wrap}
+.cap{font:500 13px/1.5 var(--sans);color:#e8e3d8;margin-bottom:10px}
+.device{background:var(--black);border-radius:28px;overflow:hidden;position:relative;box-shadow:0 0 0 10px #1d1b18}
+.phone{width:390px;height:844px}
+.tablet{width:1180px;height:820px;border-radius:22px}
+img{display:block}
+
+/* ---------- phone: home ---------- */
+.home{height:100%;overflow:hidden;position:relative}
+.resume{position:relative;height:262px}
+.resume img{width:100%;height:100%;object-fit:cover}
+.resume::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.15) 0%,rgba(0,0,0,0) 35%,rgba(0,0,0,.92) 100%)}
+.resume .txt{position:absolute;left:20px;right:20px;bottom:22px;z-index:1}
+.resume .where{font:400 13px/1.4 var(--sans);color:var(--gate);margin-bottom:6px;font-variant-numeric:tabular-nums}
+.resume h2{font:900 34px/1.15 var(--serif);letter-spacing:.02em}
+.resume .sub{font:400 14px/1.5 var(--sans);color:var(--screen);opacity:.85;margin-top:4px}
+.bar{height:3px;background:rgba(236,230,218,.18);margin-top:14px;border-radius:2px}
+.bar i{display:block;height:100%;background:var(--gate);border-radius:2px}
+.shelf{padding:22px 0 0 20px}
+.shelf h3{font:600 17px/1.3 var(--sans);margin-bottom:12px;display:flex;justify-content:space-between;padding-right:20px}
+.shelf h3 span{font:400 13px/1.3 var(--sans);color:var(--dim)}
+.row{display:flex;gap:10px;overflow:hidden}
+.row .p{width:96px;flex:none;min-width:0}
+.p img{width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:3px}
+.p .t{font:600 13px/1.35 var(--serif);margin-top:7px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.p .y{font:400 11.5px/1.3 var(--sans);color:var(--dim);font-variant-numeric:tabular-nums}
+.private{margin:22px 20px 0;padding:14px 16px;border:1px solid var(--rule);border-radius:6px;display:flex;align-items:center;gap:12px}
+.private .lock{width:30px;height:30px;border-radius:50%;border:1.5px solid var(--seal);display:grid;place-items:center}
+.private .lock::before{content:"";width:9px;height:7px;background:var(--seal);border-radius:1px;box-shadow:0 -5px 0 -1px transparent}
+.private b{font:600 15px/1.3 var(--sans);display:block}
+.private small{font:400 12px/1.4 var(--sans);color:var(--dim)}
+.nav{position:absolute;left:0;right:0;bottom:0;height:72px;background:var(--raise);display:flex;justify-content:space-around;align-items:center;padding-bottom:10px;border-top:1px solid var(--rule)}
+.nav a{font:500 12px/1 var(--sans);color:var(--dim);text-decoration:none;display:flex;flex-direction:column;align-items:center;gap:6px}
+.nav svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round}
+.nav a.on{color:var(--screen)}
+
+/* ---------- phone: wall ---------- */
+.wall{height:100%;position:relative;overflow:hidden}
+.wallhead{padding:52px 20px 10px}
+.wallhead h1{font:900 30px/1.1 var(--serif)}
+.wallhead p{font:400 13px/1.5 var(--sans);color:var(--dim);margin-top:4px;font-variant-numeric:tabular-nums}
+.filters{display:flex;gap:8px;padding:10px 20px 14px;border-bottom:1px solid var(--rule)}
+.filters span{font:400 13px/1 var(--sans);padding:8px 12px;border:1px solid var(--rule);border-radius:999px;color:var(--screen)}
+.filters span.on{background:var(--screen);color:#000;border-color:var(--screen)}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px 8px;padding:16px 28px 0 20px}
+.grid .p .t{font-size:13px}
+.seen img{opacity:.55}
+.seen .t::after{content:" 已看";font:400 11px var(--sans);color:var(--dim)}
+.prog{height:2px;background:rgba(236,230,218,.2);margin-top:-2px;position:relative}
+.prog i{display:block;height:100%;background:var(--gate)}
+.rail{position:absolute;right:6px;top:190px;display:flex;flex-direction:column;gap:5px;font:500 10px/1 var(--sans);color:var(--dim);text-align:center}
+.rail b{color:var(--gate);font-weight:700}
+
+/* ---------- tablet: detail ---------- */
+.detail{position:relative;height:100%}
+.detail .bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 30%}
+.detail .shade{position:absolute;inset:0;background:
+  linear-gradient(90deg,rgba(0,0,0,.96) 0%,rgba(0,0,0,.86) 38%,rgba(0,0,0,.35) 62%,rgba(0,0,0,.15) 100%),
+  linear-gradient(0deg,rgba(0,0,0,.9) 0%,rgba(0,0,0,0) 45%)}
+.card{position:absolute;left:64px;top:84px;width:470px}
+.card .orig{font:400 15px/1.4 var(--sans);color:var(--dim);letter-spacing:.04em}
+.card h1{font:900 76px/1.02 var(--serif);letter-spacing:.06em;margin:10px 0 18px}
+.facts{display:flex;gap:18px;font:400 14px/1.4 var(--sans);color:var(--screen);opacity:.9;font-variant-numeric:tabular-nums}
+.facts .rate{color:var(--gate)}
+.plot{font:400 15px/1.75 var(--sans);color:#cfc8bb;margin-top:18px;max-width:30em}
+.credits{margin-top:18px;font:400 13px/1.8 var(--sans);color:var(--dim)}
+.credits em{font-style:normal;color:var(--screen);margin-right:10px}
+.actions{display:flex;gap:12px;margin-top:28px}
+.btn{font:600 15px/1 var(--sans);padding:15px 26px;border-radius:999px;border:1px solid rgba(236,230,218,.35);color:var(--screen);display:flex;align-items:center;gap:10px}
+.btn.play{background:var(--screen);color:#000;border-color:var(--screen)}
+.btn.play::before{content:"";border-left:11px solid #000;border-top:7px solid transparent;border-bottom:7px solid transparent}
+.btn small{font:400 13px var(--sans);opacity:.7;font-variant-numeric:tabular-nums}
+.eps{position:absolute;right:40px;top:84px;bottom:40px;width:430px;background:rgba(10,9,7,.72);backdrop-filter:blur(18px);border-radius:10px;padding:22px 0 0;overflow:hidden}
+.eps header{display:flex;align-items:baseline;justify-content:space-between;padding:0 22px 14px;border-bottom:1px solid var(--rule)}
+.eps header b{font:700 18px/1 var(--serif)}
+.eps header span{font:400 13px var(--sans);color:var(--dim)}
+.ep{display:flex;gap:14px;padding:12px 22px;align-items:center}
+.ep.now{background:rgba(233,180,76,.08)}
+.ep .th{width:132px;height:74px;border-radius:4px;overflow:hidden;flex:none;position:relative}
+.ep .th img{width:100%;height:100%;object-fit:cover}
+.ep .th .prog{position:absolute;left:0;right:0;bottom:0;margin:0}
+.ep .no{font:400 12px/1 var(--sans);color:var(--dim);font-variant-numeric:tabular-nums}
+.ep .nm{font:600 15px/1.4 var(--serif);margin:5px 0 3px}
+.ep .ds{font:400 12px/1.5 var(--sans);color:var(--dim);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.ep.now .no{color:var(--gate)}
+.ep.seen .th img{opacity:.5}
+</style>
+</head>
+<body>
+
+<div>
+  <div class="cap">手机 · 首页：继续观看占据首屏，私密库默认折叠上锁</div>
+  <div class="device phone"><div class="home">
+    <div class="resume">
+      <img src="assets/glory-fanart.jpg" alt="">
+      <div class="txt">
+        <div class="where">第 1 季第 3 集，剩 31 分钟</div>
+        <h2>黑暗荣耀</h2>
+        <div class="sub">陷阱</div>
+        <div class="bar"><i style="width:38%"></i></div>
+      </div>
+    </div>
+    <div class="shelf">
+      <h3>最近加入 <span>全部 23</span></h3>
+      <div class="row">
+        <div class="p"><img src="assets/furiosa-poster.jpg" alt=""><div class="t">疯狂的麦克斯：狂暴女神</div><div class="y">2024</div></div>
+        <div class="p"><img src="assets/omen-poster.jpg" alt=""><div class="t">凶兆前传</div><div class="y">2024</div></div>
+        <div class="p"><img src="assets/shangrila-poster.jpg" alt=""><div class="t">世外桃源</div><div class="y">2024</div></div>
+        <div class="p"><img src="assets/podiyu-poster.jpg" alt=""><div class="t">破·地狱</div><div class="y">2024</div></div>
+      </div>
+    </div>
+    <div class="shelf">
+      <h3>动画电影 <span>全部 2</span></h3>
+      <div class="row">
+        <div class="p"><img src="assets/zootopia-poster.jpg" alt=""><div class="t">疯狂动物城</div><div class="y">2016</div></div>
+        <div class="p"><img src="assets/up-poster.jpg" alt=""><div class="t">飞屋环游记</div><div class="y">2009</div></div>
+      </div>
+    </div>
+    <div class="private"><div class="lock"></div><div><b>私密</b><small>3 个片库，解锁后显示</small></div></div>
+    <nav class="nav"><a class="on"><svg viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/></svg>首页</a><a><svg viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="9" rx="1"/><rect x="13.5" y="4" width="6.5" height="9" rx="1"/><rect x="4" y="15.5" width="6.5" height="4.5" rx="1"/><rect x="13.5" y="15.5" width="6.5" height="4.5" rx="1"/></svg>片库</a><a><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/></svg>搜索</a><a><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>设置</a></nav>
+  </div></div>
+</div>
+
+<div>
+  <div class="cap">手机 · 片库海报墙：无卡片外框，拼音索引条快速定位</div>
+  <div class="device phone"><div class="wall">
+    <div class="wallhead"><h1>外语电影</h1><p>10 部，按加入时间</p></div>
+    <div class="filters"><span class="on">全部</span><span>未看</span><span>类型</span><span>年份</span></div>
+    <div class="grid">
+      <div class="p"><img src="assets/furiosa-poster.jpg" alt=""><div class="prog"><i style="width:62%"></i></div><div class="t">疯狂的麦克斯：狂暴女神</div><div class="y">2024</div></div>
+      <div class="p"><img src="assets/omen-poster.jpg" alt=""><div class="t">凶兆前传</div><div class="y">2024</div></div>
+      <div class="p"><img src="assets/shangrila-poster.jpg" alt=""><div class="t">世外桃源</div><div class="y">2024</div></div>
+      <div class="p"><img src="assets/nile-poster.jpg" alt=""><div class="t">尼罗河上的惨案</div><div class="y">2022</div></div>
+      <div class="p"><img src="assets/rival-poster.jpg" alt=""><div class="t">宿敌</div><div class="y">2022</div></div>
+      <div class="p seen"><img src="assets/father-poster.jpg" alt=""><div class="t">困在时间里的父亲</div><div class="y">2020</div></div>
+      <div class="p"><img src="assets/bedevilled-poster.jpg" alt=""><div class="t">金福南杀人事件始末</div><div class="y">2010</div></div>
+      <div class="p"><img src="assets/zootopia-poster.jpg" alt=""><div class="t">疯狂动物城</div><div class="y">2016</div></div>
+      <div class="p"><img src="assets/up-poster.jpg" alt=""><div class="t">飞屋环游记</div><div class="y">2009</div></div>
+    </div>
+    <div class="rail"><span>#</span><span>B</span><b>F</b><span>J</span><span>K</span><span>N</span><span>P</span><span>S</span><span>X</span><span>Y</span><span>Z</span></div>
+    <nav class="nav"><a><svg viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/></svg>首页</a><a class="on"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="9" rx="1"/><rect x="13.5" y="4" width="6.5" height="9" rx="1"/><rect x="4" y="15.5" width="6.5" height="4.5" rx="1"/><rect x="13.5" y="15.5" width="6.5" height="4.5" rx="1"/></svg>片库</a><a><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/></svg>搜索</a><a><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>设置</a></nav>
+  </div></div>
+</div>
+
+<div>
+  <div class="cap">平板横屏 · 剧集详情：左侧是片名字卡，右侧是分集</div>
+  <div class="device tablet"><div class="detail">
+    <img class="bg" src="assets/glory-fanart.jpg" alt="">
+    <div class="shade"></div>
+    <div class="card">
+      <div class="orig">더 글로리</div>
+      <h1>黑暗荣耀</h1>
+      <div class="facts"><span>2022</span><span>1 季 16 集</span><span>剧情</span><span class="rate">评分 8.6</span></div>
+      <p class="plot">一名女子上高中时遭受过可怕的虐待。时隔多年，她将精心制定的复仇计划付诸实施，要让施害者为自己的罪行付出代价。</p>
+      <div class="credits"><em>宋慧乔</em><em>李到晛</em><em>林智妍</em><em>廉惠兰</em>导演 安吉镐</div>
+      <div class="actions"><div class="btn play">继续第 3 集 <small>18:42</small></div><div class="btn">从头播放</div></div>
+    </div>
+    <aside class="eps">
+      <header><b>第 1 季</b><span>已看 2 / 16</span></header>
+      <div class="ep seen"><div class="th"><img src="assets/glory-fanart.jpg" style="object-position:20% 40%" alt=""></div><div><div class="no">第 1 集，52 分钟</div><div class="nm">霸凌</div><div class="ds">文东恩受到高中同学的折磨却又无处求助，陷入绝望的她决定开始执行人生的新使命。</div></div></div>
+      <div class="ep seen"><div class="th"><img src="assets/glory-fanart.jpg" style="object-position:70% 30%" alt=""></div><div><div class="no">第 2 集，47 分钟</div><div class="nm">赌注</div><div class="ds">东恩开始接近关键人物，过去的影子在新的城市里一点点重现。</div></div></div>
+      <div class="ep now"><div class="th"><img src="assets/glory-fanart.jpg" style="object-position:45% 60%" alt=""><div class="prog"><i style="width:38%"></i></div></div><div><div class="no">第 3 集，看到 18:42</div><div class="nm">陷阱</div><div class="ds">一场精心安排的相遇，让棋盘上的第一颗棋子落下。</div></div></div>
+      <div class="ep"><div class="th"><img src="assets/glory-fanart.jpg" style="object-position:90% 70%" alt=""></div><div><div class="no">第 4 集，50 分钟</div><div class="nm">棋手</div><div class="ds">妍珍察觉到异样，东恩的计划开始和更多人的命运缠在一起。</div></div></div>
+      <div class="ep"><div class="th"><img src="assets/glory-fanart.jpg" style="object-position:10% 80%" alt=""></div><div><div class="no">第 5 集，49 分钟</div><div class="nm">围棋教室</div><div class="ds">旧日的伤痕被再度揭开，每个人都必须为自己的选择付出代价。</div></div></div>
+    </aside>
+  </div></div>
+</div>
+
+</body>
+</html>
