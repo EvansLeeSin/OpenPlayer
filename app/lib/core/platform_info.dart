@@ -9,6 +9,10 @@ class PlatformInfo {
   final String soc;
 
   static const _channel = MethodChannel('openplayer/platform');
+
+  /// App-private files directory (Context.getFilesDir()).
+  static Future<String> filesDir() async =>
+      (await _channel.invokeMethod<String>('filesDir'))!;
   static PlatformInfo? _cached;
 
   static Future<PlatformInfo> get() async {

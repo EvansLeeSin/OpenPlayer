@@ -6,6 +6,7 @@ import 'package:media_kit_video/media_kit_video.dart';
 
 import '../platform_info.dart';
 import 'player_engine.dart';
+import 'subtitle_fonts.dart';
 
 /// libmpv engine via the Predidit/media-kit fork (Kazumi's).
 /// Player setup mirrors Kazumi's player_playback_controller.dart.
@@ -20,11 +21,6 @@ class MediaKitEngine implements PlayerEngine {
   final _addedSubsForPart = <int>{};
   final _partIndex = StreamController<int>.broadcast();
   final _subs = <StreamSubscription>[];
-
-  /// mpv-android's subfont.ttf (Droid Sans Fallback, CJK coverage, TrueType).
-  /// This is the font/name pair reported to work with libass on Android.
-  static const libassFontAsset = 'assets/fonts/subfont.ttf';
-  static const libassFontName = 'Droid Sans Fallback';
 
   /// Text subtitle codecs that mpv exposes through `sub-text`; these are
   /// drawn by the Flutter overlay. Everything else (ASS/SSA styling, PGS,
@@ -67,12 +63,20 @@ class MediaKitEngine implements PlayerEngine {
         bufferSize: 150 * 1024 * 1024,
         osc: false,
         libass: true,
-        libassAndroidFont: libassFontAsset,
-        libassAndroidFontName: libassFontName,
+        // media_kit copies this single file and points sub-fonts-dir at it;
+        // we override the dir below with Regular + Bold.
+        libassAndroidFont: SubtitleFonts.regularAsset,
+        libassAndroidFontName: SubtitleFonts.family,
         logLevel: MPVLogLevel.info,
       ),
     );
     final native = player.platform as NativePlayer;
+    try {
+      await native.setProperty('sub-fonts-dir', await SubtitleFonts.prepare());
+      await native.setProperty('sub-font', SubtitleFonts.family);
+    } catch (_) {
+      // Keep media_kit's single-font setup (bold will be synthesized).
+    }
     await native.setProperty('af', 'scaletempo2=max-speed=8');
     await native.setProperty('volume-max', '100');
     await native.setProperty('ao', 'audiotrack');

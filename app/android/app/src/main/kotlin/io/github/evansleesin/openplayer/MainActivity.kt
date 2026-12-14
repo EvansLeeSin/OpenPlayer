@@ -18,6 +18,7 @@ class MainActivity : FlutterActivity() {
                             "soc" to if (Build.VERSION.SDK_INT >= 31) "${Build.SOC_MANUFACTURER} ${Build.SOC_MODEL}" else Build.HARDWARE,
                         )
                     )
+                    "filesDir" -> result.success(filesDir.absolutePath)
                     else -> result.notImplemented()
                 }
             }

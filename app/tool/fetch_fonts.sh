@@ -1,12 +1,19 @@
 #!/usr/bin/env bash
-# Downloads fonts that are not stored in git.
-# subfont.ttf: AOSP DroidSansFallbackFull.ttf (Apache-2.0), used by libass
-# for ASS subtitles on Android (CJK coverage, TrueType outlines).
+# Downloads the subtitle fonts (not stored in git).
+# NotoSansSC-Regular/Bold.ttf: static instances of Noto Sans SC (SIL OFL 1.1)
+# made by tool/make_subfonts.py, published as a GitHub release asset.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-mkdir -p assets/fonts
-f=assets/fonts/subfont.ttf
-if [ ! -s "$f" ]; then
-  curl -fsSL "https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/data/fonts/DroidSansFallbackFull.ttf?format=TEXT" | base64 -d > "$f"
+VERSION=fonts-notosanssc-v1
+DIR=assets/fonts
+if [ "$(cat "$DIR/.version" 2>/dev/null)" = "$VERSION" ]; then
+  echo "fonts $VERSION already present"; exit 0
 fi
-ls -la assets/fonts
+tmp=$(mktemp -d)
+curl -fsSL -o "$tmp/fonts.zip" \
+  "https://github.com/EvansLeeSin/OpenPlayer/releases/download/$VERSION/subfonts.zip"
+rm -rf "$DIR" && mkdir -p "$DIR"
+unzip -q -j "$tmp/fonts.zip" '*.ttf' -d "$DIR"
+echo "$VERSION" > "$DIR/.version"
+rm -rf "$tmp"
+ls -la "$DIR"
