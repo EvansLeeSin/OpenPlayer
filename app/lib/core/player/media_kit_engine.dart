@@ -1,0 +1,232 @@
+import 'dart:async';
+
+import 'package:media_kit/media_kit.dart';
+import 'package:media_kit_video/media_kit_video.dart';
+
+import '../platform_info.dart';
+import 'player_engine.dart';
+
+/// libmpv engine via the Predidit/media-kit fork (Kazumi's).
+/// Player setup mirrors Kazumi's player_playback_controller.dart.
+class MediaKitEngine implements PlayerEngine {
+  MediaKitEngine._(this.player, this.video, this.renderer, this.hwdec);
+
+  final Player player;
+  final VideoController video;
+  final String renderer;
+  String hwdec;
+  PlayRequest? _request;
+  final _addedSubsForPart = <int>{};
+  final _partIndex = StreamController<int>.broadcast();
+  final _subs = <StreamSubscription>[];
+
+  static const libassFontAsset = 'assets/fonts/NotoSansSC-Regular.otf';
+  static const libassFontName = 'Noto Sans SC';
+
+  static Future<MediaKitEngine> create({
+    required String hwdec,
+    required String rendererSetting,
+  }) async {
+    final player = Player(
+      configuration: const PlayerConfiguration(
+        bufferSize: 150 * 1024 * 1024,
+        osc: false,
+        libass: true,
+        libassAndroidFont: libassFontAsset,
+        libassAndroidFontName: libassFontName,
+        logLevel: MPVLogLevel.warn,
+      ),
+    );
+    final native = player.platform as NativePlayer;
+    await native.setProperty('af', 'scaletempo2=max-speed=8');
+    await native.setProperty('volume-max', '100');
+    await native.setProperty('ao', 'audiotrack');
+    await native.setProperty('cache', 'yes');
+    await native.setProperty('demuxer-max-back-bytes', '${50 * 1024 * 1024}');
+    await native.setProperty('sub-auto', 'no');
+    await native.setProperty('slang', 'chs,sc,zh-hans,zh-cn,chi,zho,zh,cht,tc');
+    await native.setProperty('alang', 'chi,zho,zh,jpn,ja,eng,en');
+
+    var renderer = rendererSetting;
+    if (renderer == 'auto') {
+      final info = await PlatformInfo.get();
+      // Older Vulkan drivers may render gpu-next as a black screen (Kazumi).
+      renderer = info.sdkInt >= 34 ? 'gpu-next' : 'gpu';
+    }
+    var hw = hwdec;
+    if (renderer == 'mediacodec_embed') hw = 'mediacodec';
+
+    final video = VideoController(
+      player,
+      configuration: VideoControllerConfiguration(
+        vo: renderer,
+        enableHardwareAcceleration: hw != 'no',
+        enableAndroidSurfaceProducer: false,
+        hwdec: hw == 'no' ? 'no' : hw,
+        androidAttachSurfaceAfterVideoParameters: false,
+      ),
+    );
+    await player.setPlaylistMode(PlaylistMode.none);
+    return MediaKitEngine._(player, video, renderer, hw);
+  }
+
+  NativePlayer get _native => player.platform as NativePlayer;
+
+  @override
+  Stream<int> get partIndex => _partIndex.stream;
+
+  @override
+  Stream<String> get errors => player.stream.error;
+
+  @override
+  Future<void> open(PlayRequest request) async {
+    _request = request;
+    _addedSubsForPart.clear();
+    if (request.headers.isNotEmpty) {
+      final fields = request.headers.entries
+          .map((e) => '${e.key}: ${e.value}'.replaceAll(',', r'\,'))
+          .join(',');
+      await _native.setProperty('http-header-fields', fields);
+    }
+    _subs.add(player.stream.playlist.listen((p) {
+      _partIndex.add(p.index);
+      _addExternalSubs(p.index);
+    }));
+    final medias = [for (final part in request.parts) Media(part.url)];
+    await player.open(
+      Playlist(medias, index: request.startPart),
+      play: true,
+    );
+    if (request.startPosition > Duration.zero) {
+      await _waitForDuration();
+      await player.seek(request.startPosition);
+    }
+  }
+
+  Future<void> _waitForDuration() async {
+    if (player.state.duration > Duration.zero) return;
+    await player.stream.duration
+        .firstWhere((d) => d > Duration.zero)
+        .timeout(const Duration(seconds: 15), onTimeout: () => Duration.zero);
+  }
+
+  Future<void> _addExternalSubs(int index) async {
+    final req = _request;
+    if (req == null || index < 0 || index >= req.parts.length) return;
+    if (!_addedSubsForPart.add(index)) return;
+    // Wait until the file is loaded, otherwise sub-add is dropped.
+    await _waitForDuration();
+    for (final s in req.parts[index].subtitles) {
+      await _native.command(
+          ['sub-add', s.url, 'auto', s.title, if (s.lang != null) s.lang!]);
+    }
+  }
+
+  @override
+  Future<void> jumpToPart(int index) => player.jump(index);
+
+  @override
+  Future<List<TrackOption>> tracks() async {
+    final t = player.state.track;
+    final all = player.state.tracks;
+    String label(String id, String? title, String? lang, String? codec) {
+      final parts = [
+        if (title != null && title.isNotEmpty) title,
+        if (lang != null && lang.isNotEmpty) lang,
+        if (codec != null && codec.isNotEmpty) codec,
+      ];
+      return parts.isEmpty ? '轨道 $id' : parts.join('  ');
+    }
+
+    return [
+      for (final a in all.audio)
+        if (a.id != 'auto')
+          TrackOption(
+            kind: TrackKind.audio,
+            id: a.id,
+            label: a.id == 'no'
+                ? '关闭声音'
+                : label(a.id, a.title, a.language, a.codec),
+            selected: t.audio.id == a.id,
+          ),
+      for (final s in all.subtitle)
+        if (s.id != 'auto')
+          TrackOption(
+            kind: TrackKind.subtitle,
+            id: s.id,
+            label:
+                s.id == 'no' ? '关闭字幕' : label(s.id, s.title, s.language, s.codec),
+            selected: t.subtitle.id == s.id,
+          ),
+    ];
+  }
+
+  @override
+  Future<void> selectTrack(TrackOption track) async {
+    final all = player.state.tracks;
+    if (track.kind == TrackKind.audio) {
+      await player.setAudioTrack(all.audio.firstWhere((a) => a.id == track.id));
+    } else {
+      await player
+          .setSubtitleTrack(all.subtitle.firstWhere((s) => s.id == track.id));
+    }
+  }
+
+  /// Codec of the active subtitle, e.g. "ass" or "subrip".
+  Future<String> currentSubtitleCodec() async {
+    try {
+      return await _native.getProperty('current-tracks/sub/codec');
+    } catch (_) {
+      return '';
+    }
+  }
+
+  @override
+  Future<void> setHwdec(String mode) async {
+    hwdec = mode;
+    await _native.setProperty('hwdec', mode);
+  }
+
+  @override
+  Future<void> setSpeed(double speed) => player.setRate(speed);
+
+  @override
+  Future<List<MapEntry<String, String>>> stats() async {
+    Future<String> p(String name) async {
+      try {
+        final v = await _native.getProperty(name);
+        return v.isEmpty ? '—' : v;
+      } catch (_) {
+        return '—';
+      }
+    }
+
+    final info = await PlatformInfo.get();
+    final w = await p('video-params/w'), h = await p('video-params/h');
+    return [
+      MapEntry('设备', '${info.model}  Android SDK ${info.sdkInt}  ${info.soc}'),
+      MapEntry('渲染器', '$renderer（当前 ${await p('current-vo')}）'),
+      MapEntry('解码设置', hwdec),
+      MapEntry('实际解码', await p('hwdec-current')),
+      MapEntry('容器', await p('file-format')),
+      MapEntry('视频', '${await p('video-codec')}  ${w}x$h  ${await p('video-params/pixelformat')}'),
+      MapEntry('HDR', '${await p('video-params/gamma')} / ${await p('video-params/primaries')}'),
+      MapEntry('帧率', '${await p('container-fps')}（实际 ${await p('estimated-vf-fps')}）'),
+      MapEntry('音频', '${await p('audio-codec')}  ${await p('audio-params/channel-count')} 声道  ${await p('audio-params/samplerate')} Hz'),
+      MapEntry('字幕', '${await p('current-tracks/sub/codec')}  ${await p('current-tracks/sub/title')}'),
+      MapEntry('丢帧', '解码 ${await p('decoder-frame-drop-count')}  输出 ${await p('frame-drop-count')}'),
+      MapEntry('缓存', '${await p('demuxer-cache-duration')} 秒'),
+      MapEntry('码率', '视频 ${await p('video-bitrate')}  音频 ${await p('audio-bitrate')}'),
+      MapEntry('文件', await p('filename')),
+    ];
+  }
+
+  @override
+  Future<void> dispose() async {
+    for (final s in _subs) {
+      await s.cancel();
+    }
+    await _partIndex.close();
+    await player.dispose();
+  }
+}

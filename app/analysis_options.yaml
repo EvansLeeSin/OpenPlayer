@@ -1,0 +1,10 @@
+include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  errors:
+    # package:flutter/material.dart is deprecated in favour of material_ui,
+    # but media_kit_video still uses it; stay on one Material to share types.
+    deprecated_member_use: ignore
+  exclude:
+    - build/**
+    - android/**
