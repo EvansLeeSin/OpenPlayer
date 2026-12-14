@@ -1,0 +1,26 @@
+# 在 NAS 上部署 OpenPlayer 服务端
+
+服务端负责扫描 OpenList 片库、缓存海报、同步播放进度。手机和平板上的 App 连接它。
+
+## 准备
+- NAS 能运行 Docker（支持 `docker compose`，群晖 Container Manager、飞牛、绿联等的"项目 / Compose"功能都可以）。
+- NAS 能访问 GitHub（构建镜像时下载服务端程序）和 Docker Hub（拉取 alpine 基础镜像；国内网络可在 Docker 设置里配置镜像加速）。
+
+## 步骤
+1. 在 NAS 上建一个目录，例如 `/volume1/docker/openplayer`，把本目录的 `Dockerfile` 和 `docker-compose.yml` 放进去。
+2. 编辑 `docker-compose.yml`：把 `OPENLIST_URL`、`OPENLIST_PUBLIC_URL` 改成你的 OpenList 地址，填上 OpenList 账号和密码。
+3. 在该目录执行 `docker compose up -d --build`（或在 NAS 的 Compose 界面里创建项目）。
+4. 查看日志 `docker logs openplayer`，第一次启动会打印 App 连接用的访问令牌。之后也可以用 `docker exec openplayer openplayer token` 查看。
+
+## 检查是否正常
+- 浏览器打开 `http://<NAS 地址>:8095/api/health`，看到 `"status":"ok"` 和 `"openlist":{"ok":true}` 就说明服务端已经连上 OpenList。
+- `docker exec openplayer openplayer ls /` 会列出 OpenList 根目录。
+
+## 数据
+`./data` 目录里是数据库、海报缓存和访问令牌（`api_token`），升级或重建容器时保留它即可。
+
+## 升级
+把 `docker-compose.yml` 里两处 `v0.1.0` 改成新版本号，再执行 `docker compose up -d --build`。
+
+## 不用 Docker
+从 Release 下载 `openplayer-linux-arm64`，设置同样的环境变量后运行 `./openplayer -data ./data serve`。抽帧生成海报需要系统里有 `ffmpeg`。

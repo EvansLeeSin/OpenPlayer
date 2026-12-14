@@ -1,0 +1,24 @@
+# OpenPlayer 服务端。用法见 deploy/README.md。
+services:
+  openplayer:
+    build:
+      context: .
+      args:
+        VERSION: v0.1.0
+    image: openplayer:v0.1.0
+    container_name: openplayer
+    restart: unless-stopped
+    ports:
+      - "8095:8095"
+    environment:
+      TZ: Asia/Shanghai
+      # 服务端访问 OpenList 的地址
+      OPENLIST_URL: http://192.168.1.20:5244
+      # 手机和平板访问 OpenList 的地址（播放视频用）；和上面相同可以不填
+      OPENLIST_PUBLIC_URL: http://192.168.1.20:5244
+      OPENLIST_USERNAME: your-openlist-user
+      OPENLIST_PASSWORD: your-openlist-password
+      # 联网补图用的代理（可选），例如 http://192.168.1.2:7890
+      # OPENPLAYER_ARTWORK_PROXY: ""
+    volumes:
+      - ./data:/data
