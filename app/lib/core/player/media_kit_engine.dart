@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
@@ -20,8 +21,42 @@ class MediaKitEngine implements PlayerEngine {
   final _partIndex = StreamController<int>.broadcast();
   final _subs = <StreamSubscription>[];
 
-  static const libassFontAsset = 'assets/fonts/NotoSansSC-Regular.otf';
-  static const libassFontName = 'Noto Sans SC';
+  /// mpv-android's subfont.ttf (Droid Sans Fallback, CJK coverage, TrueType).
+  /// This is the font/name pair reported to work with libass on Android.
+  static const libassFontAsset = 'assets/fonts/subfont.ttf';
+  static const libassFontName = 'Droid Sans Fallback';
+
+  /// Text subtitle codecs that mpv exposes through `sub-text`; these are
+  /// drawn by the Flutter overlay. Everything else (ASS/SSA styling, PGS,
+  /// DVD and DVB bitmaps) must be drawn by mpv itself.
+  static const _overlayCodecs = {
+    'subrip',
+    'srt',
+    'webvtt',
+    'text',
+    'mov_text',
+    'microdvd',
+    'subviewer',
+    'subviewer1',
+    'stl',
+    'vplayer',
+    'jacosub',
+    'realtext',
+    'sami',
+    'mpl2',
+    'pjs',
+  };
+
+  /// true = Flutter overlay shows the current subtitle, false = mpv draws it.
+  final overlaySubtitles = ValueNotifier<bool>(true);
+
+  /// User override: draw ASS as plain text in the Flutter overlay.
+  bool forceOverlay = false;
+  String _subCodec = '';
+  String get subtitleCodec => _subCodec;
+
+  final _log = <String>[];
+  List<String> get recentLog => List.unmodifiable(_log);
 
   static Future<MediaKitEngine> create({
     required String hwdec,
@@ -34,7 +69,7 @@ class MediaKitEngine implements PlayerEngine {
         libass: true,
         libassAndroidFont: libassFontAsset,
         libassAndroidFontName: libassFontName,
-        logLevel: MPVLogLevel.warn,
+        logLevel: MPVLogLevel.info,
       ),
     );
     final native = player.platform as NativePlayer;
@@ -67,7 +102,39 @@ class MediaKitEngine implements PlayerEngine {
       ),
     );
     await player.setPlaylistMode(PlaylistMode.none);
-    return MediaKitEngine._(player, video, renderer, hw);
+    final engine = MediaKitEngine._(player, video, renderer, hw);
+    engine._subs.add(player.stream.log.listen(engine._onLog));
+    await native.observeProperty('sid', (_) => engine._routeSubtitles());
+    return engine;
+  }
+
+  void _onLog(PlayerLog l) {
+    _log.add('[${l.level}] ${l.prefix}: ${l.text.trimRight()}');
+    if (_log.length > 400) _log.removeRange(0, _log.length - 400);
+  }
+
+  /// Same idea as Fladder's lib_mpv.dart: text formats go to the Flutter
+  /// overlay (mpv's own copy hidden), styled and bitmap formats are drawn
+  /// by mpv/libass.
+  Future<void> _routeSubtitles() async {
+    try {
+      _subCodec = (await _native.getProperty('current-tracks/sub/codec'))
+          .toLowerCase();
+    } catch (_) {
+      _subCodec = '';
+    }
+    final isAss = _subCodec == 'ass' || _subCodec == 'ssa';
+    final overlay =
+        _subCodec.isEmpty ||
+        _overlayCodecs.contains(_subCodec) ||
+        (isAss && forceOverlay);
+    await _native.setProperty('sub-visibility', overlay ? 'no' : 'yes');
+    overlaySubtitles.value = overlay;
+  }
+
+  Future<void> setForceOverlay(bool value) async {
+    forceOverlay = value;
+    await _routeSubtitles();
   }
 
   NativePlayer get _native => player.platform as NativePlayer;
@@ -88,15 +155,14 @@ class MediaKitEngine implements PlayerEngine {
           .join(',');
       await _native.setProperty('http-header-fields', fields);
     }
-    _subs.add(player.stream.playlist.listen((p) {
-      _partIndex.add(p.index);
-      _addExternalSubs(p.index);
-    }));
-    final medias = [for (final part in request.parts) Media(part.url)];
-    await player.open(
-      Playlist(medias, index: request.startPart),
-      play: true,
+    _subs.add(
+      player.stream.playlist.listen((p) {
+        _partIndex.add(p.index);
+        _addExternalSubs(p.index);
+      }),
     );
+    final medias = [for (final part in request.parts) Media(part.url)];
+    await player.open(Playlist(medias, index: request.startPart), play: true);
     if (request.startPosition > Duration.zero) {
       await _waitForDuration();
       await player.seek(request.startPosition);
@@ -117,8 +183,13 @@ class MediaKitEngine implements PlayerEngine {
     // Wait until the file is loaded, otherwise sub-add is dropped.
     await _waitForDuration();
     for (final s in req.parts[index].subtitles) {
-      await _native.command(
-          ['sub-add', s.url, 'auto', s.title, if (s.lang != null) s.lang!]);
+      await _native.command([
+        'sub-add',
+        s.url,
+        'auto',
+        s.title,
+        if (s.lang != null) s.lang!,
+      ]);
     }
   }
 
@@ -154,8 +225,9 @@ class MediaKitEngine implements PlayerEngine {
           TrackOption(
             kind: TrackKind.subtitle,
             id: s.id,
-            label:
-                s.id == 'no' ? '关闭字幕' : label(s.id, s.title, s.language, s.codec),
+            label: s.id == 'no'
+                ? '关闭字幕'
+                : label(s.id, s.title, s.language, s.codec),
             selected: t.subtitle.id == s.id,
           ),
     ];
@@ -167,17 +239,9 @@ class MediaKitEngine implements PlayerEngine {
     if (track.kind == TrackKind.audio) {
       await player.setAudioTrack(all.audio.firstWhere((a) => a.id == track.id));
     } else {
-      await player
-          .setSubtitleTrack(all.subtitle.firstWhere((s) => s.id == track.id));
-    }
-  }
-
-  /// Codec of the active subtitle, e.g. "ass" or "subrip".
-  Future<String> currentSubtitleCodec() async {
-    try {
-      return await _native.getProperty('current-tracks/sub/codec');
-    } catch (_) {
-      return '';
+      await player.setSubtitleTrack(
+        all.subtitle.firstWhere((s) => s.id == track.id),
+      );
     }
   }
 
@@ -209,14 +273,42 @@ class MediaKitEngine implements PlayerEngine {
       MapEntry('解码设置', hwdec),
       MapEntry('实际解码', await p('hwdec-current')),
       MapEntry('容器', await p('file-format')),
-      MapEntry('视频', '${await p('video-codec')}  ${w}x$h  ${await p('video-params/pixelformat')}'),
-      MapEntry('HDR', '${await p('video-params/gamma')} / ${await p('video-params/primaries')}'),
-      MapEntry('帧率', '${await p('container-fps')}（实际 ${await p('estimated-vf-fps')}）'),
-      MapEntry('音频', '${await p('audio-codec')}  ${await p('audio-params/channel-count')} 声道  ${await p('audio-params/samplerate')} Hz'),
-      MapEntry('字幕', '${await p('current-tracks/sub/codec')}  ${await p('current-tracks/sub/title')}'),
-      MapEntry('丢帧', '解码 ${await p('decoder-frame-drop-count')}  输出 ${await p('frame-drop-count')}'),
+      MapEntry(
+        '视频',
+        '${await p('video-codec')}  ${w}x$h  ${await p('video-params/pixelformat')}',
+      ),
+      MapEntry(
+        'HDR',
+        '${await p('video-params/gamma')} / ${await p('video-params/primaries')}',
+      ),
+      MapEntry(
+        '帧率',
+        '${await p('container-fps')}（实际 ${await p('estimated-vf-fps')}）',
+      ),
+      MapEntry(
+        '音频',
+        '${await p('audio-codec')}  ${await p('audio-params/channel-count')} 声道  ${await p('audio-params/samplerate')} Hz',
+      ),
+      MapEntry(
+        '字幕',
+        '${await p('current-tracks/sub/codec')}  ${await p('current-tracks/sub/title')}  sid=${await p('sid')}',
+      ),
+      MapEntry(
+        '字幕绘制',
+        overlaySubtitles.value
+            ? 'App 叠加层'
+            : 'mpv（sub-visibility=${await p('sub-visibility')}）',
+      ),
+      MapEntry('字幕文本', (await p('sub-text')).replaceAll('\n', ' / ')),
+      MapEntry(
+        '丢帧',
+        '解码 ${await p('decoder-frame-drop-count')}  输出 ${await p('frame-drop-count')}',
+      ),
       MapEntry('缓存', '${await p('demuxer-cache-duration')} 秒'),
-      MapEntry('码率', '视频 ${await p('video-bitrate')}  音频 ${await p('audio-bitrate')}'),
+      MapEntry(
+        '码率',
+        '视频 ${await p('video-bitrate')}  音频 ${await p('audio-bitrate')}',
+      ),
       MapEntry('文件', await p('filename')),
     ];
   }
@@ -227,6 +319,7 @@ class MediaKitEngine implements PlayerEngine {
       await s.cancel();
     }
     await _partIndex.close();
+    overlaySubtitles.dispose();
     await player.dispose();
   }
 }

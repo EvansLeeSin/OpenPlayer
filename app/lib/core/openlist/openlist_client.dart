@@ -16,11 +16,11 @@ class OpenListEntry {
   final DateTime? modified;
 
   factory OpenListEntry.fromJson(Map<String, dynamic> j) => OpenListEntry(
-        name: j['name'] as String,
-        isDir: j['is_dir'] as bool? ?? false,
-        size: (j['size'] as num?)?.toInt() ?? 0,
-        modified: DateTime.tryParse(j['modified'] as String? ?? ''),
-      );
+    name: j['name'] as String,
+    isDir: j['is_dir'] as bool? ?? false,
+    size: (j['size'] as num?)?.toInt() ?? 0,
+    modified: DateTime.tryParse(j['modified'] as String? ?? ''),
+  );
 }
 
 class OpenListException implements Exception {
@@ -33,13 +33,15 @@ class OpenListException implements Exception {
 /// Minimal OpenList v4 client: login, list directory, build download URLs.
 class OpenListClient {
   OpenListClient({required this.baseUrl, this.token, this.settings})
-      : _dio = Dio(BaseOptions(
+    : _dio = Dio(
+        BaseOptions(
           baseUrl: baseUrl,
           connectTimeout: const Duration(seconds: 8),
           receiveTimeout: const Duration(seconds: 30),
           contentType: 'application/json',
           validateStatus: (_) => true,
-        ));
+        ),
+      );
 
   factory OpenListClient.fromSettings(AppSettings s) =>
       OpenListClient(baseUrl: s.baseUrl!, token: s.token, settings: s);
@@ -59,11 +61,15 @@ class OpenListClient {
   }
 
   static Future<String> login(
-      String baseUrl, String username, String password) async {
+    String baseUrl,
+    String username,
+    String password,
+  ) async {
     final client = OpenListClient(baseUrl: baseUrl);
-    final data = await client._post('/api/auth/login',
-        {'username': username, 'password': password},
-        retryAuth: false);
+    final data = await client._post('/api/auth/login', {
+      'username': username,
+      'password': password,
+    }, retryAuth: false);
     final t = (data as Map<String, dynamic>)['token'] as String?;
     if (t == null || t.isEmpty) {
       throw const OpenListException('OpenList 没有返回登录令牌。');
@@ -98,13 +104,18 @@ class OpenListClient {
   static String join(String dir, String name) =>
       dir.endsWith('/') ? '$dir$name' : '$dir/$name';
 
-  Future<dynamic> _post(String api, Map<String, dynamic> body,
-      {bool retryAuth = true}) async {
+  Future<dynamic> _post(
+    String api,
+    Map<String, dynamic> body, {
+    bool retryAuth = true,
+  }) async {
     Response<dynamic> res;
     try {
-      res = await _dio.post(api,
-          data: body,
-          options: Options(headers: authHeaders));
+      res = await _dio.post(
+        api,
+        data: body,
+        options: Options(headers: authHeaders),
+      );
     } on DioException catch (e) {
       throw OpenListException(_networkMessage(e));
     }

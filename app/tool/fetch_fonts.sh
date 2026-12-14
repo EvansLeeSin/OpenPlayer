@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Downloads fonts that are not stored in git (OFL licensed).
-# Noto Sans SC is used by libass for ASS subtitles on Android.
+# Downloads fonts that are not stored in git.
+# subfont.ttf: AOSP DroidSansFallbackFull.ttf (Apache-2.0), used by libass
+# for ASS subtitles on Android (CJK coverage, TrueType outlines).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p assets/fonts
-f=assets/fonts/NotoSansSC-Regular.otf
+f=assets/fonts/subfont.ttf
 if [ ! -s "$f" ]; then
-  curl -fsSL -o "$f" https://github.com/notofonts/noto-cjk/raw/main/Sans/SubsetOTF/SC/NotoSansSC-Regular.otf
+  curl -fsSL "https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/data/fonts/DroidSansFallbackFull.ttf?format=TEXT" | base64 -d > "$f"
 fi
 ls -la assets/fonts

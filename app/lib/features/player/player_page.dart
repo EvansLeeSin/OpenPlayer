@@ -28,7 +28,6 @@ class _PlayerPageState extends State<PlayerPage> {
   final _subs = <StreamSubscription>[];
   int _part = 0;
   double _speed = 1;
-  bool _subtitleOverlay = true;
   bool _showStats = false;
   List<MapEntry<String, String>> _stats = const [];
   Timer? _statsTimer;
@@ -36,8 +35,10 @@ class _PlayerPageState extends State<PlayerPage> {
   @override
   void initState() {
     super.initState();
-    SystemChrome.setPreferredOrientations(
-        [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
+    SystemChrome.setPreferredOrientations([
+      DeviceOrientation.landscapeLeft,
+      DeviceOrientation.landscapeRight,
+    ]);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     _part = widget.request.startPart;
     _start();
@@ -54,22 +55,17 @@ class _PlayerPageState extends State<PlayerPage> {
         return;
       }
       _subs
-        ..add(engine.errors.listen((e) {
-          if (!mounted) return;
-          setState(() => _errors.add(e));
-        }))
-        ..add(engine.partIndex.listen((i) {
-          if (mounted) setState(() => _part = i);
-        }))
-        ..add(engine.player.stream.track.listen((_) async {
-          final codec = (await engine.currentSubtitleCodec()).toLowerCase();
-          // libass draws ASS/SSA into the video on Android; other text
-          // formats go through the Flutter overlay (same as Fladder).
-          final isAss = codec.contains('ass') || codec.contains('ssa');
-          if (mounted && _subtitleOverlay == isAss) {
-            setState(() => _subtitleOverlay = !isAss);
-          }
-        }));
+        ..add(
+          engine.errors.listen((e) {
+            if (!mounted) return;
+            setState(() => _errors.add(e));
+          }),
+        )
+        ..add(
+          engine.partIndex.listen((i) {
+            if (mounted) setState(() => _part = i);
+          }),
+        );
       setState(() => _engine = engine);
       await engine.open(widget.request);
     } catch (e) {
@@ -94,8 +90,10 @@ class _PlayerPageState extends State<PlayerPage> {
     _statsTimer?.cancel();
     if (_showStats) {
       _refreshStats();
-      _statsTimer =
-          Timer.periodic(const Duration(seconds: 1), (_) => _refreshStats());
+      _statsTimer = Timer.periodic(
+        const Duration(seconds: 1),
+        (_) => _refreshStats(),
+      );
     }
   }
 
@@ -116,6 +114,16 @@ class _PlayerPageState extends State<PlayerPage> {
       b.writeln('${e.key}：${e.value}');
     }
     if (_errors.isNotEmpty) b.writeln('错误：${_errors.join(' | ')}');
+    final log = _engine?.recentLog ?? const [];
+    final interesting = RegExp(
+      r'error|warn|fail|cannot|could not|sub|ass|font|vo/|hwdec|decoder|codec',
+      caseSensitive: false,
+    );
+    final lines = log.where(interesting.hasMatch).toList();
+    b.writeln('--- mpv 日志（最近 ${lines.length > 80 ? 80 : lines.length} 条）');
+    for (final l in lines.skip(lines.length > 80 ? lines.length - 80 : 0)) {
+      b.writeln(l);
+    }
     return b.toString();
   }
 
@@ -126,8 +134,9 @@ class _PlayerPageState extends State<PlayerPage> {
       constraints: const BoxConstraints(maxWidth: 560),
       builder: (ctx) => SafeArea(
         child: ConstrainedBox(
-          constraints:
-              BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.8),
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.of(ctx).size.height * 0.8,
+          ),
           child: builder(ctx),
         ),
       ),
@@ -135,9 +144,9 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   Widget _sheetTitle(BuildContext ctx, String t) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-        child: Text(t, style: Theme.of(ctx).textTheme.titleMedium),
-      );
+    padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+    child: Text(t, style: Theme.of(ctx).textTheme.titleMedium),
+  );
 
   Widget _check(bool on) =>
       on ? const Icon(Icons.check, color: OpColors.gate) : const SizedBox();
@@ -147,7 +156,10 @@ class _PlayerPageState extends State<PlayerPage> {
     if (e == null) return;
     final tracks = await e.tracks();
     if (!mounted) return;
-    await _sheet<void>((ctx) => ListView(shrinkWrap: true, children: [
+    await _sheet<void>(
+      (ctx) => ListView(
+        shrinkWrap: true,
+        children: [
           _sheetTitle(ctx, '音轨'),
           for (final t in tracks.where((t) => t.kind == TrackKind.audio))
             ListTile(
@@ -168,13 +180,27 @@ class _PlayerPageState extends State<PlayerPage> {
                 e.selectTrack(t);
               },
             ),
-        ]));
+          SwitchListTile(
+            title: const Text('ASS 字幕改用纯文字显示'),
+            subtitle: const Text('特效字幕显示不出来时打开：去掉样式，只显示文字'),
+            value: e.forceOverlay,
+            onChanged: (v) {
+              Navigator.pop(ctx);
+              e.setForceOverlay(v);
+            },
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _pickDecoder() async {
     final e = _engine;
     if (e == null) return;
-    await _sheet<void>((ctx) => ListView(shrinkWrap: true, children: [
+    await _sheet<void>(
+      (ctx) => ListView(
+        shrinkWrap: true,
+        children: [
           _sheetTitle(ctx, '解码方式（立即生效）'),
           for (final m in hwdecModes.entries)
             ListTile(
@@ -189,17 +215,24 @@ class _PlayerPageState extends State<PlayerPage> {
             ),
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
-            child: Text('当前渲染器 ${e.renderer}。渲染器在设置里修改，下次播放生效。',
-                style: const TextStyle(color: OpColors.dim)),
+            child: Text(
+              '当前渲染器 ${e.renderer}。渲染器在设置里修改，下次播放生效。',
+              style: const TextStyle(color: OpColors.dim),
+            ),
           ),
-        ]));
+        ],
+      ),
+    );
   }
 
   Future<void> _pickSpeed() async {
     final e = _engine;
     if (e == null) return;
     const speeds = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0];
-    await _sheet<void>((ctx) => ListView(shrinkWrap: true, children: [
+    await _sheet<void>(
+      (ctx) => ListView(
+        shrinkWrap: true,
+        children: [
           _sheetTitle(ctx, '播放速度'),
           for (final s in speeds)
             ListTile(
@@ -211,27 +244,36 @@ class _PlayerPageState extends State<PlayerPage> {
                 setState(() => _speed = s);
               },
             ),
-        ]));
+        ],
+      ),
+    );
   }
 
   Future<void> _pickPart() async {
     final e = _engine;
     if (e == null) return;
     final parts = widget.request.parts;
-    await _sheet<void>((ctx) => ListView(shrinkWrap: true, children: [
+    await _sheet<void>(
+      (ctx) => ListView(
+        shrinkWrap: true,
+        children: [
           _sheetTitle(ctx, '分段（共 ${parts.length} 段）'),
           for (var i = 0; i < parts.length; i++)
             ListTile(
               title: Text('第 ${i + 1} 段'),
-              subtitle: Text(parts[i].title,
-                  style: const TextStyle(color: OpColors.dim)),
+              subtitle: Text(
+                parts[i].title,
+                style: const TextStyle(color: OpColors.dim),
+              ),
               trailing: _check(i == _part),
               onTap: () {
                 Navigator.pop(ctx);
                 e.jumpToPart(i);
               },
             ),
-        ]));
+        ],
+      ),
+    );
   }
 
   MaterialVideoControlsThemeData _controlsTheme() {
@@ -261,10 +303,12 @@ class _PlayerPageState extends State<PlayerPage> {
         ),
         const SizedBox(width: 8),
         Expanded(
-          child: Text(title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: iconColor, fontSize: 16)),
+          child: Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: iconColor, fontSize: 16),
+          ),
         ),
         if (multi)
           IconButton(
@@ -289,8 +333,10 @@ class _PlayerPageState extends State<PlayerPage> {
         ),
         IconButton(
           tooltip: '播放诊断',
-          icon: Icon(Icons.info_outline,
-              color: _showStats ? OpColors.gate : iconColor),
+          icon: Icon(
+            Icons.info_outline,
+            color: _showStats ? OpColors.gate : iconColor,
+          ),
           onPressed: _toggleStats,
         ),
       ],
@@ -325,12 +371,15 @@ class _PlayerPageState extends State<PlayerPage> {
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 1),
                   child: Text.rich(
-                    TextSpan(children: [
-                      TextSpan(
+                    TextSpan(
+                      children: [
+                        TextSpan(
                           text: '${e.key}  ',
-                          style: const TextStyle(color: OpColors.dim)),
-                      TextSpan(text: e.value),
-                    ]),
+                          style: const TextStyle(color: OpColors.dim),
+                        ),
+                        TextSpan(text: e.value),
+                      ],
+                    ),
                     style: const TextStyle(
                       fontSize: 12,
                       color: OpColors.screen,
@@ -339,13 +388,18 @@ class _PlayerPageState extends State<PlayerPage> {
                   ),
                 ),
               if (_errors.isNotEmpty)
-                Text('错误  ${_errors.last}',
-                    style: const TextStyle(fontSize: 12, color: Color(0xFFE5806B))),
+                Text(
+                  '错误  ${_errors.last}',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: Color(0xFFE5806B),
+                  ),
+                ),
               TextButton.icon(
                 onPressed: () {
                   Clipboard.setData(ClipboardData(text: _diagnosticText));
-                  ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('诊断信息已复制')));
+                  ScaffoldMessenger.of(context)
+                      .showSnackBar(const SnackBar(content: Text('诊断信息已复制')));
                 },
                 icon: const Icon(Icons.copy, size: 16),
                 label: const Text('复制诊断信息'),
@@ -363,59 +417,62 @@ class _PlayerPageState extends State<PlayerPage> {
     Widget body;
     if (_fatal != null) {
       body = Center(
-          child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Text(_fatal!),
-      ));
+        child: Padding(padding: const EdgeInsets.all(24), child: Text(_fatal!)),
+      );
     } else if (engine == null) {
       body = const Center(child: CircularProgressIndicator());
     } else {
       final theme = _controlsTheme();
-      body = Stack(children: [
-        MaterialVideoControlsTheme(
-          normal: theme,
-          fullscreen: theme,
-          child: Video(
-            controller: engine.video,
-            controls: MaterialVideoControls,
-            subtitleViewConfiguration: SubtitleViewConfiguration(
-              visible: _subtitleOverlay,
-              style: const TextStyle(
-                fontSize: 44,
-                height: 1.4,
-                color: Color(0xFFFFFFFF),
-                fontWeight: FontWeight.w500,
-                shadows: [
-                  Shadow(blurRadius: 4, color: Color(0xFF000000)),
-                  Shadow(blurRadius: 1, color: Color(0xFF000000)),
-                ],
-              ),
-            ),
-          ),
-        ),
-        if (_showStats) _statsPanel(),
-        if (_errors.isNotEmpty && !_showStats)
-          Positioned(
-            left: 16,
-            right: 16,
-            top: 16,
-            child: SafeArea(
-              child: Material(
-                color: const Color(0xCC000000),
-                borderRadius: BorderRadius.circular(6),
-                child: ListTile(
-                  dense: true,
-                  title: Text('播放出错：${_errors.last}'),
-                  subtitle: const Text('点右上角 ⓘ 查看并复制诊断信息'),
-                  trailing: IconButton(
-                    icon: const Icon(Icons.close),
-                    onPressed: () => setState(_errors.clear),
+      body = Stack(
+        children: [
+          MaterialVideoControlsTheme(
+            normal: theme,
+            fullscreen: theme,
+            child: ValueListenableBuilder<bool>(
+              valueListenable: engine.overlaySubtitles,
+              builder: (context, overlay, _) => Video(
+                controller: engine.video,
+                controls: MaterialVideoControls,
+                subtitleViewConfiguration: SubtitleViewConfiguration(
+                  visible: overlay,
+                  style: const TextStyle(
+                    fontSize: 44,
+                    height: 1.4,
+                    color: Color(0xFFFFFFFF),
+                    fontWeight: FontWeight.w500,
+                    shadows: [
+                      Shadow(blurRadius: 4, color: Color(0xFF000000)),
+                      Shadow(blurRadius: 1, color: Color(0xFF000000)),
+                    ],
                   ),
                 ),
               ),
             ),
           ),
-      ]);
+          if (_showStats) _statsPanel(),
+          if (_errors.isNotEmpty && !_showStats)
+            Positioned(
+              left: 16,
+              right: 16,
+              top: 16,
+              child: SafeArea(
+                child: Material(
+                  color: const Color(0xCC000000),
+                  borderRadius: BorderRadius.circular(6),
+                  child: ListTile(
+                    dense: true,
+                    title: Text('播放出错：${_errors.last}'),
+                    subtitle: const Text('点右上角 ⓘ 查看并复制诊断信息'),
+                    trailing: IconButton(
+                      icon: const Icon(Icons.close),
+                      onPressed: () => setState(_errors.clear),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      );
     }
     return Scaffold(backgroundColor: OpColors.black, body: body);
   }

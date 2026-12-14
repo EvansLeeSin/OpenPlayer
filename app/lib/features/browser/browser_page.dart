@@ -74,19 +74,23 @@ class _BrowserPageState extends State<BrowserPage> {
       headers: widget.client.authHeaders,
       startPart: start,
     );
-    Navigator.of(context).push(MaterialPageRoute(
-      builder: (_) => PlayerPage(request: req, settings: widget.settings),
-    ));
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => PlayerPage(request: req, settings: widget.settings),
+      ),
+    );
   }
 
   void _openDir(OpenListEntry dir) {
-    Navigator.of(context).push(MaterialPageRoute(
-      builder: (_) => BrowserPage(
-        client: widget.client,
-        settings: widget.settings,
-        path: OpenListClient.join(widget.path, dir.name),
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => BrowserPage(
+          client: widget.client,
+          settings: widget.settings,
+          path: OpenListClient.join(widget.path, dir.name),
+        ),
       ),
-    ));
+    );
   }
 
   void _videoMenu(OpenListEntry v) {
@@ -95,26 +99,29 @@ class _BrowserPageState extends State<BrowserPage> {
     showModalBottomSheet<void>(
       context: context,
       builder: (ctx) => SafeArea(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          ListTile(
-            leading: const Icon(Icons.play_arrow),
-            title: const Text('播放这个文件'),
-            onTap: () {
-              Navigator.pop(ctx);
-              _play([v]);
-            },
-          ),
-          if (videos.length > 1)
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
             ListTile(
-              leading: const Icon(Icons.playlist_play),
-              title: const Text('从这里开始连播本目录'),
-              subtitle: Text('共 ${videos.length - idx} 个文件，用来测试分段连播'),
+              leading: const Icon(Icons.play_arrow),
+              title: const Text('播放这个文件'),
               onTap: () {
                 Navigator.pop(ctx);
-                _play(videos, start: idx, title: _dirName);
+                _play([v]);
               },
             ),
-        ]),
+            if (videos.length > 1)
+              ListTile(
+                leading: const Icon(Icons.playlist_play),
+                title: const Text('从这里开始连播本目录'),
+                subtitle: Text('共 ${videos.length - idx} 个文件，用来测试分段连播'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _play(videos, start: idx, title: _dirName);
+                },
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -135,16 +142,19 @@ class _BrowserPageState extends State<BrowserPage> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(_dirName, overflow: TextOverflow.ellipsis),
-          if (widget.path != '/')
-            Text(widget.path,
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(_dirName, overflow: TextOverflow.ellipsis),
+            if (widget.path != '/')
+              Text(
+                widget.path,
                 overflow: TextOverflow.ellipsis,
-                style: Theme.of(context)
-                    .textTheme
-                    .bodySmall
-                    ?.copyWith(color: OpColors.dim)),
-        ]),
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: OpColors.dim),
+              ),
+          ],
+        ),
         actions: [
           if (videos.length > 1)
             IconButton(
@@ -156,77 +166,90 @@ class _BrowserPageState extends State<BrowserPage> {
             IconButton(
               tooltip: '设置',
               icon: const Icon(Icons.tune),
-              onPressed: () => Navigator.of(context).push(MaterialPageRoute(
-                builder: (_) => SettingsPage(settings: widget.settings),
-              )),
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => SettingsPage(settings: widget.settings),
+                ),
+              ),
             ),
         ],
       ),
       body: RefreshIndicator(
         onRefresh: _load,
         child: _error != null
-            ? ListView(padding: const EdgeInsets.all(28), children: [
-                Text(_error!),
-                const SizedBox(height: 16),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: OutlinedButton(
-                      onPressed: _load, child: const Text('重试')),
-                ),
-              ])
-            : entries == null
-                ? const Center(child: CircularProgressIndicator())
-                : ListView.builder(
-                    itemCount: visible.length + 1,
-                    itemBuilder: (context, i) {
-                      if (i == visible.length) {
-                        return Padding(
-                          padding: const EdgeInsets.all(20),
-                          child: Text(
-                            visible.isEmpty && hidden == 0
-                                ? '这个目录是空的。'
-                                : hidden > 0
-                                    ? '另有 $hidden 个非视频文件未显示'
-                                    : '',
-                            style: const TextStyle(color: OpColors.dim),
-                          ),
-                        );
-                      }
-                      final e = visible[i];
-                      if (e.isDir) {
-                        return ListTile(
-                          leading: const Icon(Icons.folder_outlined),
-                          title: Text(e.name),
-                          onTap: () => _openDir(e),
-                        );
-                      }
-                      if (isSubtitle(e.name)) {
-                        return ListTile(
-                          dense: true,
-                          leading: const Icon(Icons.subtitles_outlined),
-                          title: Text(e.name,
-                              style: const TextStyle(color: OpColors.dim)),
-                        );
-                      }
-                      final subs = matchSubtitles(
-                          e.name, entries.map((x) => x.name));
-                      return ListTile(
-                        leading: const Icon(Icons.movie_outlined,
-                            color: OpColors.screen),
-                        title: Text(e.name),
-                        subtitle: Text(
-                          [
-                            extensionOf(e.name).toUpperCase(),
-                            formatSize(e.size),
-                            if (subs.isNotEmpty) '${subs.length} 个外挂字幕',
-                          ].join('   '),
-                          style: const TextStyle(color: OpColors.dim),
-                        ),
-                        onTap: () => _play([e]),
-                        onLongPress: () => _videoMenu(e),
-                      );
-                    },
+            ? ListView(
+                padding: const EdgeInsets.all(28),
+                children: [
+                  Text(_error!),
+                  const SizedBox(height: 16),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: OutlinedButton(
+                      onPressed: _load,
+                      child: const Text('重试'),
+                    ),
                   ),
+                ],
+              )
+            : entries == null
+            ? const Center(child: CircularProgressIndicator())
+            : ListView.builder(
+                itemCount: visible.length + 1,
+                itemBuilder: (context, i) {
+                  if (i == visible.length) {
+                    return Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Text(
+                        visible.isEmpty && hidden == 0
+                            ? '这个目录是空的。'
+                            : hidden > 0
+                            ? '另有 $hidden 个非视频文件未显示'
+                            : '',
+                        style: const TextStyle(color: OpColors.dim),
+                      ),
+                    );
+                  }
+                  final e = visible[i];
+                  if (e.isDir) {
+                    return ListTile(
+                      leading: const Icon(Icons.folder_outlined),
+                      title: Text(e.name),
+                      onTap: () => _openDir(e),
+                    );
+                  }
+                  if (isSubtitle(e.name)) {
+                    return ListTile(
+                      dense: true,
+                      leading: const Icon(Icons.subtitles_outlined),
+                      title: Text(
+                        e.name,
+                        style: const TextStyle(color: OpColors.dim),
+                      ),
+                    );
+                  }
+                  final subs = matchSubtitles(
+                    e.name,
+                    entries.map((x) => x.name),
+                  );
+                  return ListTile(
+                    leading: const Icon(
+                      Icons.movie_outlined,
+                      color: OpColors.screen,
+                    ),
+                    title: Text(e.name),
+                    subtitle: Text(
+                      [
+                        extensionOf(e.name).toUpperCase(),
+                        formatSize(e.size),
+                        if (subs.isNotEmpty) '${subs.length} 个外挂字幕',
+                      ].join('   '),
+                      style: const TextStyle(color: OpColors.dim),
+                    ),
+                    onTap: () => _play([e]),
+                    onLongPress: () => _videoMenu(e),
+                  );
+                },
+              ),
       ),
     );
   }

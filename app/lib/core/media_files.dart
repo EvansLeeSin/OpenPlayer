@@ -3,8 +3,25 @@
 library;
 
 const videoExtensions = {
-  'mkv', 'mp4', 'm4v', 'avi', 'divx', 'wmv', 'mov', 'ts', 'm2ts', 'mts',
-  'flv', 'webm', 'rmvb', 'rm', 'mpg', 'mpeg', 'vob', '3gp', 'iso',
+  'mkv',
+  'mp4',
+  'm4v',
+  'avi',
+  'divx',
+  'wmv',
+  'mov',
+  'ts',
+  'm2ts',
+  'mts',
+  'flv',
+  'webm',
+  'rmvb',
+  'rm',
+  'mpg',
+  'mpeg',
+  'vob',
+  '3gp',
+  'iso',
 };
 
 const subtitleExtensions = {'ass', 'ssa', 'srt', 'vtt', 'sub', 'sup'};

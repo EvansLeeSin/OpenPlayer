@@ -15,8 +15,9 @@ class ConnectPage extends StatefulWidget {
 
 class _ConnectPageState extends State<ConnectPage> {
   late final _url = TextEditingController(text: widget.settings.baseUrl ?? '');
-  late final _user =
-      TextEditingController(text: widget.settings.username ?? '');
+  late final _user = TextEditingController(
+    text: widget.settings.username ?? '',
+  );
   final _pass = TextEditingController();
   bool _busy = false;
   String? _error;
@@ -32,8 +33,11 @@ class _ConnectPageState extends State<ConnectPage> {
       _error = null;
     });
     try {
-      final token =
-          await OpenListClient.login(url, _user.text.trim(), _pass.text);
+      final token = await OpenListClient.login(
+        url,
+        _user.text.trim(),
+        _pass.text,
+      );
       await widget.settings.saveLogin(
         baseUrl: url,
         username: _user.text.trim(),
@@ -41,13 +45,15 @@ class _ConnectPageState extends State<ConnectPage> {
         token: token,
       );
       if (!mounted) return;
-      Navigator.of(context).pushReplacement(MaterialPageRoute(
-        builder: (_) => BrowserPage(
-          client: OpenListClient.fromSettings(widget.settings),
-          settings: widget.settings,
-          path: '/',
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(
+          builder: (_) => BrowserPage(
+            client: OpenListClient.fromSettings(widget.settings),
+            settings: widget.settings,
+            path: '/',
+          ),
         ),
-      ));
+      );
     } on OpenListException catch (e) {
       setState(() => _error = e.message);
     } finally {
@@ -68,12 +74,17 @@ class _ConnectPageState extends State<ConnectPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text('连接 OpenList',
-                      style: text.headlineMedium
-                          ?.copyWith(fontWeight: FontWeight.w700)),
+                  Text(
+                    '连接 OpenList',
+                    style: text.headlineMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                   const SizedBox(height: 8),
-                  Text('播放测试版：浏览 OpenList 目录，挑一个视频试放。',
-                      style: text.bodyMedium?.copyWith(color: OpColors.dim)),
+                  Text(
+                    '播放测试版：浏览 OpenList 目录，挑一个视频试放。',
+                    style: text.bodyMedium?.copyWith(color: OpColors.dim),
+                  ),
                   const SizedBox(height: 28),
                   TextField(
                     controller: _url,
@@ -97,15 +108,19 @@ class _ConnectPageState extends State<ConnectPage> {
                   ),
                   if (_error != null) ...[
                     const SizedBox(height: 16),
-                    Text(_error!,
-                        style: text.bodyMedium
-                            ?.copyWith(color: Theme.of(context).colorScheme.error)),
+                    Text(
+                      _error!,
+                      style: text.bodyMedium?.copyWith(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
                   ],
                   const SizedBox(height: 28),
                   FilledButton(
                     onPressed: _busy ? null : _connect,
                     style: FilledButton.styleFrom(
-                        minimumSize: const Size.fromHeight(52)),
+                      minimumSize: const Size.fromHeight(52),
+                    ),
                     child: Text(_busy ? '正在连接…' : '连接'),
                   ),
                 ],

@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 0.0.1+1
+version: 0.0.2+2
 
 environment:
   sdk: ^3.14.3
@@ -30,15 +30,18 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  # Fork of Predidit/media-kit (Kazumi) whose only change is pointing the
+  # android arm64 libmpv at our full-flavor build (PGS/TrueHD/VC-1 decoders).
+  # Branch: openplayer. Rebase it when bumping the upstream commit.
   media_kit:
     git:
-      url: https://github.com/Predidit/media-kit.git
-      ref: f8f6cd518b8ae96d1f322dc7a17b2b321b0c2779
+      url: https://github.com/EvansLeeSin/media-kit.git
+      ref: cd4655d4840b3d8db11931492038ea5c1f2cc917
       path: ./media_kit
   media_kit_video:
     git:
-      url: https://github.com/Predidit/media-kit.git
-      ref: f8f6cd518b8ae96d1f322dc7a17b2b321b0c2779
+      url: https://github.com/EvansLeeSin/media-kit.git
+      ref: cd4655d4840b3d8db11931492038ea5c1f2cc917
       path: ./media_kit_video
 
   # The following adds the Cupertino Icons font to your application.
@@ -71,7 +74,7 @@ flutter:
   uses-material-design: true
 
   assets:
-    - assets/fonts/NotoSansSC-Regular.otf
+    - assets/fonts/subfont.ttf
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images
@@ -98,3 +101,4 @@ flutter:
   #
   # For details regarding fonts from package dependencies,
   # see https://flutter.dev/to/font-from-package
+
