@@ -62,7 +62,14 @@
 | 本机 | 只保留源码，不装 Flutter、Go 等开发环境 |
 | 编译和测试 | 在云端开发机 box（Ubuntu 24.04 x86_64）上进行：Flutter 编译 APK，Go 交叉编译 arm64，Docker 构建多架构镜像 |
 | 源码同步 | 通过 GitHub 仓库 `EvansLeeSin/OpenPlayer`（公开仓库）：本机提交推送，box 拉取编译 |
-| 产物 | APK 发布到 GitHub Release（标签 `app-x.y.z`，预发布），手机直接下载安装，签名固定可覆盖升级；服务端镜像方案在 M1 确定（GHCR 或 NAS 本地构建） |
+| 产物 | APK 发布到 GitHub Release（标签 `app-x.y.z`，预发布），手机直接下载安装，签名固定可覆盖升级；服务端发布 `server-vX.Y.Z` 二进制（arm64/amd64），NAS 用 `deploy/` 下的 Dockerfile 现场构建小镜像（box 无法运行 Docker、也无法推送 GHCR） |
 | 脱敏 | 仓库公开，文档和测试样例不含真实片库的目录名、文件名、内网地址和站点地址；详细调研只保存在本机 `docs/private/`（不入库） |
 | 联调 | box 访问不到家里的 OpenList，单元测试用仿写样例；涉及 OpenList 的联调在 NAS 部署后进行 |
 | 测试设备 | 一加 13（骁龙 8 至尊版）、小米平板 5 Pro（骁龙 870）；两台都支持 HEVC 10bit 硬解 |
+
+## 6. 进度记录
+
+| 阶段 | 状态 | 说明 |
+|---|---|---|
+| M0 播放验证 | 基本通过（2026-12） | 一加 13 实测：4K HEVC、PGS 图形字幕、ASS 外挂字幕（中英）、TrueHD 正常。为此换用完整版 libmpv（自编译，含 PGS/TrueHD/VC-1 解码器）和思源黑体字幕字体。**待补测**：WMV、AVI/DivX、分段连播、小米平板 5 Pro |
+| M1 服务骨架 | 已发布 v0.1.0，待 NAS 部署验证 | 配置、数据库表结构、OpenList 客户端、令牌鉴权、`/api/health`、目录列表接口；部署见 `deploy/README.md` |
