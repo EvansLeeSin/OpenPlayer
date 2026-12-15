@@ -45,6 +45,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /api/collections/{id}", s.auth(http.HandlerFunc(s.collection)))
 	mux.Handle("GET /api/items/{id}", s.auth(http.HandlerFunc(s.itemDetail)))
 	mux.Handle("GET /api/search", s.auth(http.HandlerFunc(s.search)))
+	mux.Handle("GET /api/play/{id}", s.auth(http.HandlerFunc(s.play)))
 	mux.Handle("POST /api/private/unlock", s.auth(http.HandlerFunc(s.privateUnlock)))
 	mux.Handle("POST /api/private/lock", s.auth(http.HandlerFunc(s.privateLock)))
 	mux.Handle("POST /api/scan", s.auth(http.HandlerFunc(s.startScan)))

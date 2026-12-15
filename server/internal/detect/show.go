@@ -260,7 +260,12 @@ func episodeTitle(base string) string {
 			return strings.TrimSpace(stem[i+3:])
 		}
 	}
-	return naming.ParseName(stem).Title
+	// "Show - S01E02" has no episode title of its own.
+	t := naming.ParseName(stem).Title
+	if _, ok := naming.ParseEpisode(t); ok {
+		return ""
+	}
+	return t
 }
 
 func itoa(n int) string {

@@ -16,6 +16,7 @@ import (
 	"github.com/EvansLeeSin/OpenPlayer/server/internal/detect"
 	"github.com/EvansLeeSin/OpenPlayer/server/internal/library"
 	"github.com/EvansLeeSin/OpenPlayer/server/internal/scan"
+	"github.com/EvansLeeSin/OpenPlayer/server/internal/source/openlist"
 	"github.com/EvansLeeSin/OpenPlayer/server/internal/store"
 )
 
@@ -82,7 +83,11 @@ func browseServer(t *testing.T) *httptest.Server {
 	if _, err := sc.Run(ctx, 0); err != nil {
 		t.Fatal(err)
 	}
-	s := &Server{Version: "t", Token: "k", Store: st, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Scanner: sc}
+	ol, err := openlist.New(openlist.Config{URL: "http://ol.internal:5244", PublicURL: "http://ol.lan:5244", Token: "oltoken"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &Server{Version: "t", Token: "k", Store: st, OpenList: ol, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Scanner: sc}
 	srv := httptest.NewServer(s.Handler())
 	t.Cleanup(srv.Close)
 	return srv
@@ -173,6 +178,15 @@ func TestBrowse(t *testing.T) {
 		up.Collection == nil || up.Collection.Name != "皮克斯" || up.Collection.Count != 2 || len(up.Collection.Entries) != 1 {
 		t.Errorf("up detail = %+v", up)
 	}
+	var pl playOut
+	if code := call(t, srv, "GET", fmt.Sprintf("/api/play/%d", up.Sources[0].ID), "", &pl); code != 200 {
+		t.Fatalf("play = %d", code)
+	}
+	if pl.Title != "飞屋环游记" || pl.Headers["Authorization"] != "oltoken" || len(pl.Parts) != 1 ||
+		pl.Parts[0].URL != "http://ol.lan:5244/d/m/%E7%94%B5%E5%BD%B1/Up%20%282009%29/Up%20%282009%29%20-%201080p.mp4" ||
+		len(pl.Parts[0].Subtitles) != 1 || !strings.HasSuffix(pl.Parts[0].Subtitles[0].URL, ".chs.ass") {
+		t.Errorf("play = %+v", pl)
+	}
 	var two, long detailOut
 	call(t, srv, "GET", fmt.Sprintf("/api/items/%d", titles["Two"].ID), "", &two)
 	if len(two.Sources) != 2 || two.Sources[0].Resolution == "" {
@@ -187,6 +201,11 @@ func TestBrowse(t *testing.T) {
 	call(t, srv, "GET", fmt.Sprintf("/api/libraries/%d/items", libs.Libraries[1].ID), "", &showWall)
 	var show detailOut
 	call(t, srv, "GET", fmt.Sprintf("/api/items/%d", showWall.Entries[0].ID), "", &show)
+	var epPlay playOut
+	call(t, srv, "GET", fmt.Sprintf("/api/play/%d", show.Seasons[0].Episodes[1].Sources[0].ID), "", &epPlay)
+	if epPlay.Subtitle != "第 1 季第 2 集" || epPlay.Title != "剧集" {
+		t.Errorf("episode play = %+v", epPlay)
+	}
 	if show.Kind != "tvshow" || len(show.Seasons) != 1 || len(show.Seasons[0].Episodes) != 2 || len(show.Seasons[0].Episodes[0].Sources) != 1 ||
 		show.Seasons[0].Episodes[1].Thumb == nil {
 		t.Errorf("show = %+v", show)
@@ -231,6 +250,14 @@ func TestBrowse(t *testing.T) {
 	call(t, srv, "GET", "/api/home", unlock.Token, &home)
 	if len(home.Rows) != 3 {
 		t.Errorf("unlocked home rows = %d", len(home.Rows))
+	}
+	var pd detailOut
+	call(t, srv, "GET", fmt.Sprintf("/api/items/%d", pw.Entries[0].ID), unlock.Token, &pd)
+	if code := call(t, srv, "GET", fmt.Sprintf("/api/play/%d", pd.Sources[0].ID), "", nil); code != 403 {
+		t.Errorf("locked private play = %d", code)
+	}
+	if code := call(t, srv, "GET", fmt.Sprintf("/api/play/%d", pd.Sources[0].ID), unlock.Token, nil); code != 200 {
+		t.Errorf("unlocked private play = %d", code)
 	}
 	call(t, srv, "POST", "/api/private/lock", unlock.Token, nil)
 	if code := call(t, srv, "GET", fmt.Sprintf("/api/items/%d", pw.Entries[0].ID), unlock.Token, nil); code != 403 {
