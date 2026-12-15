@@ -4,6 +4,7 @@ package openlist
 import (
 	"bytes"
 	"context"
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -214,6 +215,52 @@ func (c *Client) ensureToken(ctx context.Context) (string, error) {
 	}
 	return c.login(ctx)
 }
+
+// ErrBadLogin means the account or password is wrong.
+var ErrBadLogin = errors.New("openlist: wrong username or password")
+
+// VerifyLogin checks an account against the one the server uses. With a
+// configured password it compares locally, so failed attempts never count
+// towards OpenList's own sign-in lockout (which would lock the server out
+// too); with a static token it asks OpenList.
+func (c *Client) VerifyLogin(ctx context.Context, username, password string) error {
+	if username == "" || password == "" {
+		return ErrBadLogin
+	}
+	if c.cfg.Username != "" && !strings.EqualFold(username, c.cfg.Username) {
+		return ErrBadLogin
+	}
+	if c.cfg.Password != "" {
+		if subtle.ConstantTimeCompare([]byte(password), []byte(c.cfg.Password)) != 1 {
+			return ErrBadLogin
+		}
+		return nil
+	}
+	err := c.CheckLogin(ctx, username, password)
+	var ae *APIError
+	if errors.As(err, &ae) {
+		return ErrBadLogin
+	}
+	return err
+}
+
+// CheckLogin reports whether username/password log in to OpenList,
+// without touching the client's own session.
+func (c *Client) CheckLogin(ctx context.Context, username, password string) error {
+	var out struct {
+		Token string `json:"token"`
+	}
+	if err := c.do(ctx, "/api/auth/login", "", map[string]any{"username": username, "password": password}, &out); err != nil {
+		return err
+	}
+	if out.Token == "" {
+		return errors.New("openlist login: empty token")
+	}
+	return nil
+}
+
+// Username is the configured OpenList account ("" when a static token is used).
+func (c *Client) Username() string { return c.cfg.Username }
 
 func (c *Client) login(ctx context.Context) (string, error) {
 	if c.cfg.Username == "" {

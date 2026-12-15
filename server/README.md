@@ -30,7 +30,7 @@ pushes `ghcr.io/evansleesin/openplayer:vX.Y.Z` (amd64 + arm64).
 | `OPENLIST_CONCURRENCY` | parallel OpenList requests (default 4) |
 | `OPENPLAYER_LISTEN` | listen address (default `:8095`) |
 | `OPENPLAYER_DATA_DIR` | data dir (default `./data`, `/data` in Docker) |
-| `OPENPLAYER_API_TOKEN` | app access token (default: generated into `<data>/api_token`) |
+| `OPENPLAYER_API_TOKEN` | static token for scripts (default: generated into `<data>/api_token`); the app logs in instead |
 | `OPENPLAYER_ARTWORK_PROXY` | HTTP proxy for remote artwork |
 | `TMDB_API_KEY` | TMDB v3 key: fill missing posters/backdrops/logos by id or title + year (never for private libraries) |
 | `OPENPLAYER_SCAN_AT` | daily scan time `HH:MM` or `off` (default `04:00`) |
@@ -46,7 +46,12 @@ pushes `ghcr.io/evansleesin/openplayer:vX.Y.Z` (amd64 + arm64).
 | POST | `/api/scan` | Bearer | start a scan (`{"libraryId":0}` = all); 409 while running |
 | GET | `/api/scan` | Bearer | scan status, last job, artwork progress |
 | GET | `/api/image/{id}?w=` | Bearer | cached artwork, resized to 160/320/480/640/960/1280/1920 |
-| GET | `/debug` | Bearer or `?token=` | server-rendered poster wall to check scan results |
+| POST | `/api/auth/login` | — | `{username,password,device}` → `{token}` (long-lived session); 5 failures / 10 min per IP → 429 |
+| POST | `/api/auth/logout` | Bearer | revoke the session |
+| GET/POST | `/login` | — | browser login form (sets the `op_session` cookie) |
+| GET | `/debug` | session cookie / Bearer | server-rendered poster wall to check scan results |
+
+Auth: the app logs in with the OpenList account configured on the server (`OPENLIST_USERNAME`/`OPENLIST_PASSWORD`). The password is compared locally, so wrong guesses never trigger OpenList's own sign-in lockout; with only `OPENLIST_TOKEN` configured, the server asks OpenList. Sessions are stored as SHA-256 hashes. Every authenticated route also accepts the static API token.
 
 ## Scanning (M3)
 

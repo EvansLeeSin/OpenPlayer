@@ -3,7 +3,6 @@ package api
 
 import (
 	"context"
-	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -26,11 +25,18 @@ type Server struct {
 	Log      *slog.Logger
 	Scanner  *scan.Scanner    // nil in tests that do not need it
 	Artwork  *artwork.Service // nil in tests that do not need it
+
+	limit limiter
 }
 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
+	s.limit.fails = map[string][]time.Time{}
 	mux.HandleFunc("GET /api/health", s.health)
+	mux.HandleFunc("POST /api/auth/login", s.apiLogin)
+	mux.HandleFunc("POST /api/auth/logout", s.apiLogout)
+	mux.HandleFunc("GET /login", s.loginPage)
+	mux.HandleFunc("POST /login", s.loginPage)
 	mux.Handle("GET /api/openlist/list", s.auth(http.HandlerFunc(s.openListList)))
 	mux.Handle("GET /api/libraries", s.auth(http.HandlerFunc(s.libraries)))
 	mux.Handle("POST /api/scan", s.auth(http.HandlerFunc(s.startScan)))
@@ -106,22 +112,6 @@ func (s *Server) openListList(w http.ResponseWriter, r *http.Request) {
 		return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name)
 	})
 	writeJSON(w, http.StatusOK, map[string]any{"path": p, "entries": out})
-}
-
-func (s *Server) auth(next http.Handler) http.Handler {
-	want := []byte("Bearer " + s.Token)
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		got := []byte(r.Header.Get("Authorization"))
-		// <img> tags and the debug page cannot send headers.
-		if q := r.URL.Query().Get("token"); len(got) == 0 && q != "" {
-			got = []byte("Bearer " + q)
-		}
-		if s.Token == "" || subtle.ConstantTimeCompare(got, want) != 1 {
-			writeError(w, http.StatusUnauthorized, "unauthorized", "访问令牌不对。在 App 设置里重新填写服务器令牌。")
-			return
-		}
-		next.ServeHTTP(w, r)
-	})
 }
 
 type statusRecorder struct {

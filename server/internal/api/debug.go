@@ -94,6 +94,6 @@ h1{font:700 22px "Noto Serif SC",serif;margin:0 0 4px} h2{font:700 18px "Noto Se
 <div class="meta">{{if .Scan.Running}}正在扫描：{{.Scan.Phase}}{{else}}上次扫描完成于 {{.Last}}{{end}}{{if .Pending}}；还有 {{.Pending}} 个条目在准备海报{{end}}</div>
 {{range .Libs}}<h2>{{.Name}} {{if .Private}}<span class="seal">私密</span>{{end}} <span class="meta">{{len .Items}} 个</span></h2>
 <div class="grid {{if eq .Shape "landscape"}}landscape{{end}}">{{range .Items}}<div class="card{{if .Missing}} missing{{end}}">
-{{if .Poster}}<img loading="lazy" src="/api/image/{{.Poster}}?w=320&token={{$.Token}}" style="background:{{.Color}}">{{else}}<div class="ph">没有海报</div>{{end}}
+{{if .Poster}}<img loading="lazy" src="/api/image/{{.Poster}}?w=320{{if $.Token}}&token={{$.Token}}{{end}}" style="background:{{.Color}}">{{else}}<div class="ph">没有海报</div>{{end}}
 <div class="t">{{.Title}}</div><div class="s">{{if .Year}}{{.Year}} {{end}}{{if eq .Kind "tvshow"}}剧集 {{end}}{{if eq .Origin "filename"}}未刮削 {{end}}{{.Collection}}</div></div>{{end}}</div>
 {{end}}</body></html>`))
