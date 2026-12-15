@@ -92,9 +92,9 @@ func TestScanAndRescan(t *testing.T) {
 		"/影视/电影/Two (2016)/Two (2016) - 1080p.mkv":      "v",
 		"/影视/电影/Pack/Site.23.04.20.Alice.XXX.1080p.mp4": "v",
 		"/影视/电影/Pack/Site.23.05.18.Bob.XXX.1080p.mp4":   "v",
-		"/影视/电视/Show (2022)/tvshow.nfo":                     `<tvshow><title>剧集</title></tvshow>`,
-		"/影视/电视/Show (2022)/Season 1/Show - S01E01.mkv":     "v",
-		"/影视/电视/Show (2022)/Season 1/Show - S01E02.mkv":     "v",
+		"/影视/电视/Show (2022)/tvshow.nfo":                 `<tvshow><title>剧集</title></tvshow>`,
+		"/影视/电视/Show (2022)/Season 1/Show - S01E01.mkv": "v",
+		"/影视/电视/Show (2022)/Season 1/Show - S01E02.mkv": "v",
 	}}
 	sc, st := setup(t, fs)
 	ctx := context.Background()
