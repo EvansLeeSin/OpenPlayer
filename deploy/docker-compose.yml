@@ -1,7 +1,7 @@
 # OpenPlayer 服务端。用法见 deploy/README.md。
 services:
   openplayer:
-    image: ghcr.io/evansleesin/openplayer:v0.4.0
+    image: ghcr.io/evansleesin/openplayer:v0.5.0
     container_name: openplayer
     restart: unless-stopped
     # 内存上限：平时占用几十 MB，处理大图或抽帧时短暂升到 300～450 MB。
