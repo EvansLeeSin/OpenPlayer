@@ -54,6 +54,8 @@ class Entry {
     this.count = 0,
     this.poster,
     this.addedAt = '',
+    this.progress = 0,
+    this.watched = false,
   });
 
   final String type;
@@ -69,6 +71,10 @@ class Entry {
   final int count;
   final Img? poster;
   final String addedAt;
+
+  /// 0..1 when partly watched (movies: position, shows: episodes watched).
+  final double progress;
+  final bool watched;
 
   bool get isCollection => type == 'collection';
 
@@ -86,6 +92,8 @@ class Entry {
     count: _int(j['count']),
     poster: Img.fromJson(j['poster']),
     addedAt: _str(j['addedAt']),
+    progress: (j['progress'] as num?)?.toDouble() ?? 0,
+    watched: j['watched'] == true,
   );
 }
 
@@ -158,11 +166,13 @@ class HomeRow {
 
 class HomeData {
   const HomeData({
+    this.continueWatching = const [],
     required this.recent,
     required this.rows,
     required this.privateLocked,
     required this.privateUnlocked,
   });
+  final List<ContinueEntry> continueWatching;
   final List<Entry> recent;
   final List<HomeRow> rows;
   final int privateLocked;
@@ -171,6 +181,7 @@ class HomeData {
   bool get isEmpty => recent.isEmpty && rows.every((r) => r.entries.isEmpty);
 
   factory HomeData.fromJson(Map<String, dynamic> j) => HomeData(
+    continueWatching: _list(j['continue'], ContinueEntry.fromJson),
     recent: _list(j['recent'], Entry.fromJson),
     rows: [
       for (final r in (j['rows'] as List? ?? const []))
@@ -267,10 +278,12 @@ class SourceInfo {
     this.audioCodec = '',
     this.channels = 0,
     this.duration = 0,
+    this.state,
   });
   final int id;
   final String label;
   final bool playable;
+  final PlayState? state;
   final List<PartInfo> parts;
   final String container;
   final String resolution;
@@ -304,6 +317,102 @@ class SourceInfo {
     audioCodec: _str(j['audioCodec']),
     channels: _int(j['channels']),
     duration: _int(j['duration']),
+    state: PlayState.fromJson(j['state']),
+  );
+}
+
+/// Saved playback position of one version.
+class PlayState {
+  const PlayState({
+    required this.part,
+    required this.position,
+    this.duration = 0,
+    this.finished = false,
+    this.updatedAt = '',
+  });
+  final int part;
+  final int position;
+  final int duration;
+  final bool finished;
+  final String updatedAt;
+
+  /// Worth offering "continue" (not finished, past the first seconds).
+  bool get resumable => !finished && (part > 0 || position >= 10);
+  int get remaining => duration > position ? duration - position : 0;
+  double get fraction =>
+      duration > 0 ? (position / duration).clamp(0.0, 1.0) : 0;
+
+  static PlayState? fromJson(Object? j) {
+    if (j is! Map<String, dynamic>) return null;
+    return PlayState(
+      part: _int(j['part']),
+      position: _int(j['position']),
+      duration: _int(j['duration']),
+      finished: j['finished'] == true,
+      updatedAt: _str(j['updatedAt']),
+    );
+  }
+}
+
+/// A row of "continue watching" on the home page.
+class ContinueEntry {
+  const ContinueEntry({
+    required this.itemId,
+    required this.sourceId,
+    required this.kind,
+    required this.title,
+    this.episode = '',
+    this.episodeTitle = '',
+    this.part = 0,
+    this.parts = 1,
+    this.position = 0,
+    this.duration = 0,
+    this.nextUp = false,
+    this.libraryId = 0,
+    this.fanart,
+    this.poster,
+  });
+  final int itemId;
+  final int sourceId;
+  final String kind;
+  final String title;
+  final String episode;
+  final String episodeTitle;
+  final int part;
+  final int parts;
+  final int position;
+  final int duration;
+  final bool nextUp;
+  final int libraryId;
+  final Img? fanart;
+  final Img? poster;
+
+  double get fraction {
+    if (nextUp || duration <= 0) return 0;
+    return ((part + position / duration) / (parts < 1 ? 1 : parts)).clamp(
+      0.0,
+      1.0,
+    );
+  }
+
+  int get remainingMinutes =>
+      duration > position ? ((duration - position) / 60).ceil() : 0;
+
+  factory ContinueEntry.fromJson(Map<String, dynamic> j) => ContinueEntry(
+    itemId: _int(j['itemId']),
+    sourceId: _int(j['sourceId']),
+    kind: _str(j['kind']),
+    title: _str(j['title']),
+    episode: _str(j['episode']),
+    episodeTitle: _str(j['episodeTitle']),
+    part: _int(j['part']),
+    parts: _int(j['parts']),
+    position: _int(j['position']),
+    duration: _int(j['duration']),
+    nextUp: j['nextUp'] == true,
+    libraryId: _int(j['libraryId']),
+    fanart: Img.fromJson(j['fanart']),
+    poster: Img.fromJson(j['poster']),
   );
 }
 
@@ -524,6 +633,10 @@ class ItemDetail {
 
 class PlayInfo {
   const PlayInfo({
+    required this.sourceId,
+    required this.itemId,
+    this.resume,
+    this.next,
     required this.title,
     required this.subtitle,
     required this.headers,
@@ -535,8 +648,24 @@ class PlayInfo {
   final Map<String, String> headers;
   final List<PlayInfoPart> parts;
   final bool playable;
+  final int sourceId;
+  final int itemId;
+  final PlayState? resume;
+
+  /// The next episode (auto-play).
+  final ({int sourceId, String episode, String title})? next;
 
   factory PlayInfo.fromJson(Map<String, dynamic> j) => PlayInfo(
+    sourceId: _int(j['sourceId']),
+    itemId: _int(j['itemId']),
+    resume: PlayState.fromJson(j['resume']),
+    next: j['next'] is Map<String, dynamic>
+        ? (
+            sourceId: _int(j['next']['sourceId']),
+            episode: _str(j['next']['episode']),
+            title: _str(j['next']['title']),
+          )
+        : null,
     title: _str(j['title']),
     subtitle: _str(j['subtitle']),
     playable: j['playable'] != false,

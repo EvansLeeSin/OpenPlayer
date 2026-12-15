@@ -31,20 +31,34 @@ class _DetailPageState extends State<DetailPage> {
   int _source = 0;
   int _season = 0;
 
+  ValueNotifier<int>? _progress;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final p = AppScope.of(context).api.progressChanged;
+    if (_progress != p) {
+      _progress?.removeListener(_load);
+      _progress = p..addListener(_load);
+    }
     if (_d == null && _error == null) _load();
+  }
+
+  @override
+  void dispose() {
+    _progress?.removeListener(_load);
+    super.dispose();
   }
 
   Future<void> _load() async {
     try {
       final r = await AppScope.of(context).api.item(widget.id);
       if (!mounted) return;
+      final first = _d == null;
       setState(() {
         _d = r.data;
         _error = null;
-        _season = 0;
+        if (first) _season = _resumeSeason(r.data);
       });
     } on OpException catch (e) {
       if (mounted) setState(() => _error = e.message);
@@ -380,30 +394,54 @@ class _DetailPageState extends State<DetailPage> {
     final lock = AppScope.of(context).privateLock;
     String label;
     VoidCallback? onPlay;
+    VoidCallback? onRestart;
     String? note;
     if (d.unplayable ||
         (d.sources.isNotEmpty && d.sources.every((s) => !s.playable))) {
       label = '不支持播放';
       note = '光盘镜像（ISO）一期不支持播放。';
     } else if (d.isShow) {
-      final first = d.seasons
-          .expand((s) => s.episodes)
-          .firstWhere(
-            (e) => e.sources.isNotEmpty,
-            orElse: () =>
-                const EpisodeInfo(id: 0, season: 0, episode: 0, sources: []),
-          );
-      label = first.id == 0 ? '没有可播放的集' : '播放第 ${first.episode} 集';
-      if (first.id != 0) {
-        onPlay = () => playSource(context, first.sources.first.id);
+      final (ep, resume) = _showTarget(d);
+      if (ep == null) {
+        label = '没有可播放的集';
+      } else {
+        final src = ep.sources.first;
+        final n = ep.season == 0
+            ? '特别篇 ${ep.episode}'
+            : (d.seasons.length > 1
+                  ? 'S${ep.season} 第 ${ep.episode} 集'
+                  : '第 ${ep.episode} 集');
+        label = resume ? '继续 $n' : '播放$n';
+        onPlay = () => playSource(context, src.id);
+        if (resume) {
+          onRestart = () => playSource(context, src.id, fromStart: true);
+        }
+        if (resume && (src.state?.remaining ?? 0) > 0) {
+          note = '剩余 ${formatRuntime((src.state!.remaining / 60).ceil())}';
+        }
       }
     } else if (d.sources.isEmpty) {
       label = '没有可播放的文件';
     } else {
       final src = d.sources[_source.clamp(0, d.sources.length - 1)];
-      label = src.parts.length > 1 ? '播放　共 ${src.parts.length} 段' : '播放';
+      final st = src.state;
+      final parts = src.parts.length > 1 ? '　共 ${src.parts.length} 段' : '';
+      if (st != null && st.resumable) {
+        label = '继续播放';
+        onRestart = () => playSource(context, src.id, fromStart: true);
+        final left = st.remaining > 0
+            ? '剩余 ${formatRuntime((st.remaining / 60).ceil())}'
+            : '';
+        note = [
+          if (src.parts.length > 1) '第 ${st.part + 1} / ${src.parts.length} 段',
+          left,
+        ].where((s) => s.isNotEmpty).join('　');
+      } else {
+        label = '播放$parts';
+      }
       onPlay = () => playSource(context, src.id);
     }
+    final watched = _isWatched(d);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -425,6 +463,21 @@ class _DetailPageState extends State<DetailPage> {
               icon: Icon(onPlay == null ? Icons.block : Icons.play_arrow),
               label: Text(label, style: OpType.label),
             ),
+            if (onRestart != null)
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: OpColors.screen,
+                  side: const BorderSide(color: OpColors.rule),
+                  minimumSize: const Size(0, 48),
+                  shape: const StadiumBorder(),
+                ),
+                onPressed: onRestart,
+                icon: const Icon(Icons.replay, size: 18),
+                label: Text(
+                  '从头播放',
+                  style: OpType.meta.copyWith(color: OpColors.screen),
+                ),
+              ),
             if (!d.isShow && d.sources.length > 1)
               OutlinedButton(
                 style: OutlinedButton.styleFrom(
@@ -445,6 +498,15 @@ class _DetailPageState extends State<DetailPage> {
                   ],
                 ),
               ),
+            if (onPlay != null)
+              IconButton(
+                tooltip: watched ? '标记为未看' : '标记为已看',
+                onPressed: () => _toggleWatched(d, !watched),
+                icon: Icon(
+                  watched ? Icons.check_circle : Icons.check_circle_outline,
+                  color: watched ? OpColors.gate : OpColors.dim,
+                ),
+              ),
             if (d.library.private && lock.unlocked)
               const Padding(
                 padding: EdgeInsets.only(left: 4),
@@ -458,6 +520,66 @@ class _DetailPageState extends State<DetailPage> {
         ],
       ],
     );
+  }
+
+  bool _isWatched(ItemDetail d) {
+    if (d.isShow) {
+      final eps = d.seasons
+          .expand((s) => s.episodes)
+          .where((e) => e.sources.isNotEmpty);
+      return eps.isNotEmpty &&
+          eps.every((e) => e.sources.any((s) => s.state?.finished ?? false));
+    }
+    return d.sources.any((s) => s.state?.finished ?? false);
+  }
+
+  Future<void> _toggleWatched(
+    ItemDetail d,
+    bool watched, {
+    int episodeId = 0,
+  }) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await AppScope.of(context).api
+          .setWatched(d.id, watched, episodeId: episodeId);
+    } on OpException catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(e.message)));
+    }
+  }
+
+  /// The episode to continue: the most recently played unfinished one, else
+  /// the first unwatched after the last watched, else the first.
+  (EpisodeInfo?, bool) _showTarget(ItemDetail d) {
+    final eps = d.seasons
+        .expand((s) => s.episodes)
+        .where((e) => e.sources.isNotEmpty)
+        .toList();
+    if (eps.isEmpty) return (null, false);
+    EpisodeInfo? latest;
+    var latestAt = '';
+    for (final e in eps) {
+      final st = e.sources.first.state;
+      if (st != null && st.updatedAt.compareTo(latestAt) > 0) {
+        latest = e;
+        latestAt = st.updatedAt;
+      }
+    }
+    if (latest == null) return (eps.first, false);
+    final st = latest.sources.first.state!;
+    if (st.resumable) return (latest, true);
+    final i = eps.indexOf(latest);
+    for (final e in eps.skip(i + 1)) {
+      if (!(e.sources.first.state?.finished ?? false)) return (e, false);
+    }
+    return (eps.first, false);
+  }
+
+  int _resumeSeason(ItemDetail d) {
+    if (!d.isShow) return 0;
+    final (ep, _) = _showTarget(d);
+    if (ep == null) return 0;
+    final i = d.seasons.indexWhere((s) => s.number == ep.season);
+    return i < 0 ? 0 : i;
   }
 
   Future<void> _pickSource(BuildContext context, ItemDetail d) async {
@@ -540,7 +662,11 @@ class _DetailPageState extends State<DetailPage> {
         itemCount: season.episodes.length,
         itemBuilder: (context, i) => Padding(
           padding: pad,
-          child: _EpisodeTile(episode: season.episodes[i]),
+          child: _EpisodeTile(
+            episode: season.episodes[i],
+            onToggleWatched: (w) =>
+                _toggleWatched(d, w, episodeId: season.episodes[i].id),
+          ),
         ),
       ),
     ];
@@ -699,8 +825,9 @@ class _PlotState extends State<_Plot> {
 }
 
 class _EpisodeTile extends StatelessWidget {
-  const _EpisodeTile({required this.episode});
+  const _EpisodeTile({required this.episode, required this.onToggleWatched});
   final EpisodeInfo episode;
+  final void Function(bool watched) onToggleWatched;
 
   @override
   Widget build(BuildContext context) {
@@ -709,10 +836,30 @@ class _EpisodeTile extends StatelessWidget {
       formatRuntime(e.runtime),
       e.aired,
     ].where((s) => s.isNotEmpty).join('　');
+    final st = e.sources.isEmpty ? null : e.sources.first.state;
+    final watched = st?.finished ?? false;
     return InkWell(
       onTap: e.sources.isEmpty
           ? null
           : () => playSource(context, e.sources.first.id),
+      onLongPress: e.sources.isEmpty
+          ? null
+          : () async {
+              final w = await showModalBottomSheet<bool>(
+                context: context,
+                builder: (ctx) => SafeArea(
+                  child: ListTile(
+                    leading: Icon(
+                      watched ? Icons.remove_done : Icons.done,
+                      color: OpColors.screen,
+                    ),
+                    title: Text(watched ? '标记为未看' : '标记为已看'),
+                    onTap: () => Navigator.pop(ctx, !watched),
+                  ),
+                ),
+              );
+              if (w != null) onToggleWatched(w);
+            },
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 8),
         child: Row(
@@ -723,7 +870,21 @@ class _EpisodeTile extends StatelessWidget {
               child: SizedBox(
                 width: 148,
                 height: 83,
-                child: OpImage(img: e.thumb),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    OpImage(img: e.thumb),
+                    if (watched)
+                      const Positioned(left: 5, top: 5, child: WatchedMark()),
+                    if (!watched && st != null && st.resumable)
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        child: ProgressLine(st.fraction),
+                      ),
+                  ],
+                ),
               ),
             ),
             const SizedBox(width: 14),

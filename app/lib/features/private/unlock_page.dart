@@ -5,12 +5,13 @@ import 'package:flutter/services.dart';
 
 import '../../app_scope.dart';
 import '../../core/api/op_api.dart';
+import '../../core/private_lock.dart';
 import '../../design/tokens.dart';
 import '../../design/type.dart';
 
-const pinLength = 6;
+const pinLength = PrivateLock.pinLength;
 
-/// Unlocks the private libraries: fingerprint/face first, a 6-digit PIN as
+/// Unlocks the private libraries: fingerprint/face first, a 4-digit PIN as
 /// the fallback. The first time, it asks for a new PIN twice instead.
 class UnlockPage extends StatefulWidget {
   const UnlockPage({super.key, this.changePin = false});
@@ -52,13 +53,22 @@ class _UnlockPageState extends State<UnlockPage> {
     setState(() {
       _mode = has ? _Mode.enter : _Mode.create;
       _bioAvailable = bio;
+      _message = !has && lock.pinWasReset
+          ? '私密库 PIN 改成了 4 位，请重新设置。'
+          : (has ? lock.lastLockReason : null);
     });
     if (bio) _biometric();
   }
 
   Future<void> _biometric() async {
     final lock = AppScope.of(context).privateLock;
-    if (await lock.authenticateBiometric()) await _finish();
+    final err = await lock.authenticateBiometric();
+    if (!mounted) return;
+    if (err == null) {
+      await _finish();
+    } else if (err.isNotEmpty) {
+      setState(() => _message = '$err，请输入 PIN。');
+    }
   }
 
   Future<void> _finish() async {
@@ -71,15 +81,20 @@ class _UnlockPageState extends State<UnlockPage> {
       });
       return;
     }
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _message = '正在解锁…';
+    });
     try {
       await lock.unlock();
       if (mounted) Navigator.of(context).pop(true);
-    } on OpException catch (e) {
+    } catch (e) {
+      // Any failure must show up here; a silent one leaves the pad stuck.
       if (mounted) {
         setState(() {
           _busy = false;
-          _message = e.message;
+          _pin = '';
+          _message = e is OpException ? e.message : '解锁失败：$e';
         });
       }
     }
@@ -98,7 +113,17 @@ class _UnlockPageState extends State<UnlockPage> {
     final lock = AppScope.of(context).privateLock;
     switch (_mode) {
       case _Mode.enter:
-        if (await lock.checkPin(_pin)) {
+        bool ok;
+        try {
+          ok = await lock.checkPin(_pin);
+        } catch (e) {
+          setState(() {
+            _pin = '';
+            _message = '读取 PIN 失败：$e';
+          });
+          return;
+        }
+        if (ok) {
           _fails = 0;
           await _finish();
         } else {
@@ -127,7 +152,17 @@ class _UnlockPageState extends State<UnlockPage> {
         });
       case _Mode.confirm:
         if (_pin == _first) {
-          await lock.setPin(_pin);
+          try {
+            await lock.setPin(_pin);
+          } catch (e) {
+            setState(() {
+              _pin = '';
+              _first = '';
+              _mode = _Mode.create;
+              _message = '保存 PIN 失败：$e';
+            });
+            return;
+          }
           if (widget.changePin) {
             if (mounted) Navigator.of(context).pop(true);
             return;
@@ -158,9 +193,9 @@ class _UnlockPageState extends State<UnlockPage> {
   };
 
   String get _hint => switch (_mode) {
-    _Mode.create => '6 位数字。忘了可以在设置里退出登录后重新设置。',
+    _Mode.create => '4 位数字。忘了可以在设置里退出登录后重新设置。',
     _Mode.confirm => '确认新的 PIN。',
-    _ => _bioAvailable ? '用指纹或输入 PIN。' : '输入 6 位 PIN。',
+    _ => _bioAvailable ? '用指纹或输入 PIN。' : '输入 4 位 PIN。',
   };
 
   @override

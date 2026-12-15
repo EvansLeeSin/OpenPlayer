@@ -145,6 +145,40 @@ class MediaKitEngine implements PlayerEngine {
 
   @override
   Stream<int> get partIndex => _partIndex.stream;
+  int _part = 0;
+  @override
+  int get currentPart => _part;
+  StreamSubscription? _playlistSub;
+
+  @override
+  Stream<Duration> get position => player.stream.position;
+  @override
+  Stream<Duration> get duration => player.stream.duration;
+  @override
+  Stream<Duration> get buffer => player.stream.buffer;
+  @override
+  Stream<bool> get playing => player.stream.playing;
+  @override
+  Stream<bool> get buffering => player.stream.buffering;
+  @override
+  Stream<bool> get completed => player.stream.completed;
+  @override
+  Duration get currentPosition => player.state.position;
+  @override
+  Duration get currentDuration => player.state.duration;
+  @override
+  bool get isPlaying => player.state.playing;
+  @override
+  double get speed => player.state.rate;
+
+  @override
+  Future<void> play() => player.play();
+  @override
+  Future<void> pause() => player.pause();
+  @override
+  Future<void> playOrPause() => player.playOrPause();
+  @override
+  Future<void> seek(Duration to) => player.seek(to);
 
   @override
   Stream<String> get errors => player.stream.error;
@@ -159,12 +193,14 @@ class MediaKitEngine implements PlayerEngine {
           .join(',');
       await _native.setProperty('http-header-fields', fields);
     }
-    _subs.add(
-      player.stream.playlist.listen((p) {
-        _partIndex.add(p.index);
-        _addExternalSubs(p.index);
-      }),
-    );
+    // open() is called again for the next episode: one listener only.
+    await _playlistSub?.cancel();
+    _part = request.startPart;
+    _playlistSub = player.stream.playlist.listen((p) {
+      _part = p.index;
+      _partIndex.add(p.index);
+      _addExternalSubs(p.index);
+    });
     final medias = [for (final part in request.parts) Media(part.url)];
     await player.open(Playlist(medias, index: request.startPart), play: true);
     if (request.startPosition > Duration.zero) {
@@ -319,6 +355,7 @@ class MediaKitEngine implements PlayerEngine {
 
   @override
   Future<void> dispose() async {
+    await _playlistSub?.cancel();
     for (final s in _subs) {
       await s.cancel();
     }

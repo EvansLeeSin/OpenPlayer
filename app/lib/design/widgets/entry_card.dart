@@ -66,6 +66,15 @@ class EntryCard extends StatelessWidget {
                         right: 6,
                         child: _Tag(e.unplayable ? '不支持' : '未刮削'),
                       ),
+                    if (e.watched)
+                      const Positioned(left: 6, top: 6, child: WatchedMark()),
+                    if (!e.watched && e.progress > 0)
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        child: ProgressLine(e.progress),
+                      ),
                   ],
                 ),
               ),
@@ -158,4 +167,49 @@ class WallGeometry {
 
   double get extent => imageHeight + cardTextHeight;
   double get rowGap => 18;
+}
+
+/// Amber "this is how far you got" line along the bottom of an image.
+class ProgressLine extends StatelessWidget {
+  const ProgressLine(this.value, {super.key, this.height = 3});
+  final double value;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+    borderRadius: const BorderRadius.vertical(bottom: Radius.circular(3)),
+    child: SizedBox(
+      height: height,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          const ColoredBox(color: Color(0x99000000)),
+          FractionallySizedBox(
+            alignment: Alignment.centerLeft,
+            widthFactor: value.clamp(0.02, 1.0),
+            child: const ColoredBox(color: OpColors.gate),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// Small check badge for watched items.
+class WatchedMark extends StatelessWidget {
+  const WatchedMark({super.key});
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: '已看',
+    child: Container(
+      width: 20,
+      height: 20,
+      decoration: const BoxDecoration(
+        color: Color(0xCC000000),
+        shape: BoxShape.circle,
+      ),
+      child: const Icon(Icons.check, size: 14, color: OpColors.gate),
+    ),
+  );
 }

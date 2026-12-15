@@ -72,6 +72,25 @@ const rendererModes = <String, String>{
 abstract class PlayerEngine {
   Future<void> open(PlayRequest request);
   Stream<int> get partIndex;
+  int get currentPart;
+
+  Stream<Duration> get position;
+  Stream<Duration> get duration;
+  Stream<Duration> get buffer;
+  Stream<bool> get playing;
+  Stream<bool> get buffering;
+
+  /// True when the current part played to its end.
+  Stream<bool> get completed;
+  Duration get currentPosition;
+  Duration get currentDuration;
+  bool get isPlaying;
+  double get speed;
+
+  Future<void> play();
+  Future<void> pause();
+  Future<void> playOrPause();
+  Future<void> seek(Duration to);
   Stream<String> get errors;
   Future<void> jumpToPart(int index);
   Future<List<TrackOption>> tracks();

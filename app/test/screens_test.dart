@@ -150,7 +150,35 @@ class FakeApi extends OpApi {
   @override
   Future<Loaded<HomeData>> home() async => Loaded(
     HomeData.fromJson({
-      'recent': movieEntries.take(8).toList(),
+      'continue': [
+        {
+          'itemId': 2,
+          'sourceId': 11,
+          'kind': 'movie',
+          'title': '飞屋环游记',
+          'part': 0,
+          'parts': 1,
+          'position': 2400,
+          'duration': 5760,
+          'libraryId': 1,
+          'fanart': img(500, 1920, 1080, '#3d6f9e'),
+        },
+        {
+          'itemId': 40,
+          'sourceId': 903,
+          'kind': 'tvshow',
+          'title': '黑暗荣耀',
+          'episode': '第 1 季第 3 集',
+          'nextUp': true,
+          'parts': 1,
+          'libraryId': 2,
+          'fanart': img(540, 1920, 1080, '#4a4050'),
+        },
+      ],
+      'recent': [
+        for (final (i, e) in movieEntries.take(8).indexed)
+          {...e, if (i == 1) 'progress': 0.4, if (i == 3) 'watched': true},
+      ],
       'rows': [
         {'library': lib(1, '电影', 13), 'entries': movieEntries},
         {
@@ -212,7 +240,7 @@ class FakeLock extends PrivateLock {
   @override
   Future<bool> biometricAvailable() async => true;
   @override
-  Future<bool> authenticateBiometric() async => false;
+  Future<String?> authenticateBiometric() async => '';
 }
 
 final movie = {

@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'models.dart';
@@ -237,6 +238,42 @@ class OpApi {
 
   Future<PlayInfo> play(int sourceId) async =>
       PlayInfo.fromJson(await _send('GET', '/api/play/$sourceId'));
+
+  /// Bumped after playback or a watched toggle: pages showing progress reload.
+  final progressChanged = ValueNotifier<int>(0);
+
+  /// Saves the position; true when the server now counts it as watched.
+  Future<bool> reportProgress({
+    required int sourceId,
+    required int part,
+    required Duration position,
+    required Duration duration,
+    bool finished = false,
+    String device = '',
+  }) async {
+    final j = await _send(
+      'POST',
+      '/api/progress',
+      body: {
+        'sourceId': sourceId,
+        'part': part,
+        'position': position.inMilliseconds / 1000,
+        'duration': duration.inMilliseconds / 1000,
+        'finished': finished,
+        'device': device,
+      },
+    );
+    return j['finished'] == true;
+  }
+
+  Future<void> setWatched(int itemId, bool watched, {int episodeId = 0}) async {
+    await _send(
+      'POST',
+      '/api/items/$itemId/watched',
+      body: {'watched': watched, 'episodeId': episodeId},
+    );
+    progressChanged.value++;
+  }
 
   Future<String> unlockPrivate() async {
     final j = await _send('POST', '/api/private/unlock');

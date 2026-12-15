@@ -61,6 +61,7 @@ class _WallPageState extends State<WallPage> {
         load: () => widget.collection
             ? api.collectionWall(widget.id)
             : api.libraryWall(widget.id),
+        reloadOn: api.progressChanged,
         builder: (context, wall, reload) {
           final entries = widget.collection && _sort == WallSort.added
               ? wall.entries

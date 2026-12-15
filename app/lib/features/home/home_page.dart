@@ -5,6 +5,7 @@ import '../../core/api/models.dart';
 import '../../design/tokens.dart';
 import '../../design/type.dart';
 import '../../design/widgets/entry_card.dart';
+import '../../design/widgets/op_image.dart';
 import '../common/loader.dart';
 import '../common/nav.dart';
 
@@ -19,7 +20,10 @@ class HomePage extends StatelessWidget {
     final scope = AppScope.of(context);
     return Loader<HomeData>(
       load: scope.api.home,
-      reloadOn: scope.privateLock,
+      reloadOn: Listenable.merge([
+        scope.privateLock,
+        scope.api.progressChanged,
+      ]),
       builder: (context, home, reload) => RefreshIndicator(
         onRefresh: reload,
         color: OpColors.screen,
@@ -44,6 +48,10 @@ class HomePage extends StatelessWidget {
                 child: EmptyState(
                   '片库还没有内容。在服务端的 data/config.yaml 里添加片库目录，然后到设置里扫描。',
                 ),
+              ),
+            if (home.continueWatching.isNotEmpty)
+              SliverToBoxAdapter(
+                child: _ContinueRow(entries: home.continueWatching),
               ),
             if (home.recent.isNotEmpty)
               SliverToBoxAdapter(
@@ -211,6 +219,142 @@ class _PrivateLine extends StatelessWidget {
                 ),
               ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// "继续观看": wide stills with an amber progress line; tapping plays
+/// straight away, long-press opens the details.
+class _ContinueRow extends StatelessWidget {
+  const _ContinueRow({required this.entries});
+  final List<ContinueEntry> entries;
+
+  @override
+  Widget build(BuildContext context) {
+    const cardW = 240.0;
+    const imageH = cardW * 9 / 16;
+    return Padding(
+      padding: const EdgeInsets.only(top: 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 4, 16, 10),
+            child: Text('继续观看', style: OpType.sectionTitle),
+          ),
+          SizedBox(
+            height: imageH + cardTextHeight,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              itemCount: entries.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 8),
+              itemBuilder: (context, i) => SizedBox(
+                width: cardW,
+                child: _ContinueCard(entry: entries[i]),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ContinueCard extends StatelessWidget {
+  const _ContinueCard({required this.entry});
+  final ContinueEntry entry;
+
+  @override
+  Widget build(BuildContext context) {
+    final e = entry;
+    final meta = [
+      if (e.episode.isNotEmpty) e.nextUp ? '下一集　${e.episode}' : e.episode,
+      if (!e.nextUp && e.remainingMinutes > 0) '剩余 ${e.remainingMinutes} 分钟',
+    ].join('　');
+    final preview = Entry(
+      type: 'item',
+      id: e.itemId,
+      title: e.title,
+      sortKey: e.title,
+      libraryId: e.libraryId,
+      poster: e.poster,
+    );
+    return Semantics(
+      button: true,
+      label: '${e.title}，$meta',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => playSource(context, e.sourceId),
+        onLongPress: () => openEntry(context, preview),
+        child: ExcludeSemantics(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              AspectRatio(
+                aspectRatio: 16 / 9,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(3),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      OpImage(
+                        img: e.fanart ?? e.poster,
+                        placeholderTitle: e.title,
+                      ),
+                      const DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.center,
+                            end: Alignment.bottomCenter,
+                            colors: [Color(0x00000000), Color(0x99000000)],
+                          ),
+                        ),
+                      ),
+                      Center(
+                        child: Container(
+                          width: 44,
+                          height: 44,
+                          decoration: const BoxDecoration(
+                            color: Color(0x80000000),
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(
+                            Icons.play_arrow,
+                            color: OpColors.screen,
+                            size: 28,
+                          ),
+                        ),
+                      ),
+                      if (e.fraction > 0)
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          bottom: 0,
+                          child: ProgressLine(e.fraction),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                e.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: OpType.cardTitle,
+              ),
+              if (meta.isNotEmpty)
+                Text(
+                  meta,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: OpType.cardMeta,
+                ),
+            ],
           ),
         ),
       ),

@@ -49,6 +49,8 @@ pushes `ghcr.io/evansleesin/openplayer:vX.Y.Z` (amd64 + arm64).
 | GET | `/api/items/{id}` | Bearer | detail: metadata, artwork, people, extra fanart, versions/parts/subtitles or seasons/episodes, same-collection items |
 | GET | `/api/search?q=` | Bearer | title / original title / pinyin (full or initials) / code |
 | GET | `/api/play/{sourceId}` | Bearer | OpenList URLs, the Authorization header and external subtitles for one version |
+| POST | `/api/progress` | Bearer | save position {sourceId, part, position, duration, finished}; past 92% of the last part counts as watched |
+| POST | `/api/items/{id}/watched` | Bearer | mark watched / unwatched {watched, episodeId?} |
 | POST | `/api/private/unlock` / `lock` | Bearer | short-lived (2 h) `X-Private-Unlock` token after the app's own fingerprint/PIN check |
 
 Private libraries: without a valid `X-Private-Unlock` header they are left out of home, libraries and search, and their walls, collections, items and play sources answer 403 `private_locked`. This prevents accidental exposure; it is not meant as strong security (images are not gated).
