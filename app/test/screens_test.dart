@@ -103,6 +103,69 @@ final movieEntries = [
   for (var i = 0; i < movies.length; i++)
     entry(i + 1, movies[i].$1, movies[i].$2),
 ];
+Map<String, dynamic> sized(int id, String title, int w, int h) {
+  _imgs[id] = (w: w, h: h, title: title);
+  return img(id, w, h, _colors[id % _colors.length]);
+}
+
+// JAV-style library: portrait posters, one DVD cover (back | front), one
+// frame grab.
+final javEntries = [
+  for (var i = 0; i < 9; i++)
+    {
+      'type': 'item',
+      'id': 200 + i,
+      'title': 'MIKR-${100 + i} 雨の日の午後に',
+      'sortKey': 'm',
+      'code': 'MIKR-${100 + i}',
+      'year': 2024,
+      'libraryId': 4,
+      'addedAt': '2026-12-01T00:00:00Z',
+      'poster': i == 1
+          ? sized(300 + i, 'BACK          FRONT', 800, 538)
+          : i == 2
+          ? sized(300 + i, 'frame', 1280, 720)
+          : sized(300 + i, 'MIKR-${100 + i}', 376, 538),
+      if (i == 2) 'unscraped': true,
+    },
+];
+
+final jav = {
+  'id': 201,
+  'library': lib(4, 'JAV', 29, private: true),
+  'kind': 'movie',
+  'title': '雨の日の午後に出会った二人の物語',
+  'code': 'MIKR-101',
+  'year': 2024,
+  'plot': 'あらすじ。',
+  'genres': ['ドラマ'],
+  'tags': [],
+  'unscraped': false,
+  'unplayable': false,
+  'poster': sized(401, 'MIKR-101', 376, 538),
+  'fanart': sized(402, 'BACK          FRONT', 800, 538),
+  'people': [],
+  'extras': [],
+  'seasons': [],
+  'sources': [
+    {
+      'id': 51,
+      'label': '',
+      'playable': true,
+      'parts': [
+        {'no': 1, 'name': 'MIKR-101.mp4', 'size': 4000000000, 'subtitles': []},
+      ],
+      'state': {
+        'part': 0,
+        'position': 1500,
+        'duration': 7200,
+        'finished': false,
+        'updatedAt': '2026-12-15T00:00:00Z',
+      },
+    },
+  ],
+};
+
 final privateEntries = [
   for (var i = 0; i < 14; i++)
     entry(
@@ -206,7 +269,12 @@ class FakeApi extends OpApi {
 
   @override
   Future<Loaded<WallData>> libraryWall(int id) async => Loaded(
-    id == 3
+    id == 4
+        ? WallData.library({
+            'library': lib(4, 'JAV', 9, private: true),
+            'entries': javEntries,
+          })
+        : id == 3
         ? WallData.library({
             'library': lib(3, '私密 A', 29, private: true, shape: 'landscape'),
             'entries': [packEntry, ...privateEntries],
@@ -219,7 +287,7 @@ class FakeApi extends OpApi {
 
   @override
   Future<Loaded<ItemDetail>> item(int id) async =>
-      Loaded(ItemDetail.fromJson(id == 40 ? show : movie));
+      Loaded(ItemDetail.fromJson(id == 40 ? show : (id == 201 ? jav : movie)));
 
   @override
   Future<ScanStatus> scanStatus() async => ScanStatus.fromJson({
@@ -486,7 +554,15 @@ void main() {
       api = FakeApi(session);
       lock = FakeLock(api);
       // Touch the lazy sample data so every poster is registered.
-      [movieEntries, privateEntries, packEntry, movie, show].length;
+      [
+        movieEntries,
+        privateEntries,
+        packEntry,
+        movie,
+        show,
+        javEntries,
+        jav,
+      ].length;
       final all = <int, (int, int, String, String?)>{
         for (final e in _imgs.entries)
           e.key: (
@@ -673,6 +749,31 @@ void main() {
       '09-home-tablet',
       tablet,
       () => AppShell(onSignOut: () async {}),
+    ),
+    skip: skip,
+  );
+  testWidgets(
+    'jav wall',
+    (t) => shot(
+      t,
+      '10-jav-wall',
+      phone,
+      () => const WallPage.library(id: 4, title: 'JAV'),
+    ),
+    skip: skip,
+  );
+  testWidgets(
+    'jav detail',
+    (t) => shot(t, '11-jav-detail', phone, () => const DetailPage(id: 201)),
+    skip: skip,
+  );
+  testWidgets(
+    'jav detail tablet',
+    (t) => shot(
+      t,
+      '12-jav-detail-tablet',
+      tablet,
+      () => const DetailPage(id: 201),
     ),
     skip: skip,
   );

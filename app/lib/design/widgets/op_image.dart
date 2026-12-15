@@ -120,3 +120,19 @@ class _Placeholder extends StatelessWidget {
     );
   }
 }
+
+/// Where to crop an image shown in a box of [boxAspect] (width / height):
+/// - DVD-style covers (back | spine | front, about 1.3–1.6 wide, as JAV
+///   covers are) in a portrait box show their right half, the front;
+/// - other wide images are cropped around the centre;
+/// - images taller than the box keep their upper part (faces, titles).
+Alignment cropAlignment(Img? img, double boxAspect) {
+  final a = img?.aspect;
+  if (a == null) return Alignment.center;
+  if (a > boxAspect * 1.1) {
+    if (boxAspect < 1 && a >= 1.3 && a <= 1.6) return Alignment.centerRight;
+    return Alignment.center;
+  }
+  if (a < boxAspect / 1.1) return const Alignment(0, -0.6);
+  return Alignment.center;
+}

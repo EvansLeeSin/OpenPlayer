@@ -33,15 +33,15 @@ class EntryCard extends StatelessWidget {
       if (e.year > 0) '${e.year}',
       if (e.kind == 'tvshow') '剧集',
     ].join('　');
-    Widget image = ClipRRect(
+    final image = ClipRRect(
       borderRadius: BorderRadius.circular(3),
       child: OpImage(
         img: e.poster,
         placeholderTitle: e.title,
         vertical: !landscape,
+        alignment: cropAlignment(e.poster, landscape ? 16 / 9 : 2 / 3),
       ),
     );
-    if (heroTag != null) image = Hero(tag: heroTag!, child: image);
     return Semantics(
       button: true,
       label: [e.title, meta].where((s) => s.isNotEmpty).join('，'),

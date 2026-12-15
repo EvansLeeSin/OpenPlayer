@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 
 import '../../app_scope.dart';
@@ -90,9 +92,16 @@ class _DetailPageState extends State<DetailPage> {
     Color tone,
     Size size,
   ) {
-    // Whole pixels: a fractional edge shows as a hairline between the
-    // header gradient and the content below.
-    final headerH = (size.height * 0.45).clamp(260.0, 520.0).roundToDouble();
+    // The picture is shown at full width and its own height, so the whole
+    // fanart is visible (a JAV cover keeps both halves); the title goes
+    // underneath instead of over it. Only very tall images are cut, keeping
+    // their top. Whole pixels: a fractional edge shows as a hairline.
+    final img = _headerImage(d);
+    final aspect = img?.aspect ?? 16 / 9;
+    final maxH = size.height * 0.6;
+    final headerH = (size.width / aspect)
+        .clamp(min(size.width * 0.5, maxH), maxH)
+        .roundToDouble();
     return Stack(
       children: [
         CustomScrollView(
@@ -103,29 +112,34 @@ class _DetailPageState extends State<DetailPage> {
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    _backdrop(d),
+                    _backdrop(d, size.width / headerH),
+                    // Darken under the status bar, fade the last edge into
+                    // the page tone.
                     DecoratedBox(
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
                           begin: Alignment.topCenter,
                           end: Alignment.bottomCenter,
-                          stops: const [0, 0.25, 0.55, 1],
+                          stops: const [0, 0.2, 0.85, 1],
                           colors: [
                             Colors.black.withValues(alpha: 0.45),
                             Colors.transparent,
-                            tone.withValues(alpha: 0.35),
+                            Colors.transparent,
                             tone,
                           ],
                         ),
                       ),
                     ),
-                    Positioned(
-                      left: 16,
-                      right: 16,
-                      bottom: 4,
-                      child: _titleCard(d, wide: false),
-                    ),
                   ],
+                ),
+              ),
+            ),
+            SliverToBoxAdapter(
+              child: ColoredBox(
+                color: tone,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+                  child: _titleCard(d, wide: false),
                 ),
               ),
             ),
@@ -168,7 +182,9 @@ class _DetailPageState extends State<DetailPage> {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              _backdrop(d),
+              LayoutBuilder(
+                builder: (context, c) => _backdrop(d, c.maxWidth / c.maxHeight),
+              ),
               DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
@@ -250,12 +266,22 @@ class _DetailPageState extends State<DetailPage> {
     ),
   );
 
-  Widget _backdrop(ItemDetail? d) {
-    final img = d == null ? widget.preview?.poster : (d.fanart ?? d.poster);
-    final child = OpImage(img: img, blur: true, alignment: Alignment.topCenter);
-    return widget.heroTag == null
-        ? child
-        : Hero(tag: widget.heroTag!, child: child);
+  Img? _headerImage(ItemDetail? d) => d == null ? null : (d.fanart ?? d.poster);
+
+  /// Until the detail arrives only the poster's colour shows: flying the
+  /// card's poster in and then swapping to the (different) fanart flickered.
+  Widget _backdrop(ItemDetail? d, double boxAspect) {
+    final img = _headerImage(d);
+    if (img == null) {
+      return ColoredBox(
+        color: parseHexColor(widget.preview?.poster?.color) ?? OpColors.raise,
+      );
+    }
+    return OpImage(
+      img: img,
+      blur: true,
+      alignment: cropAlignment(img, boxAspect),
+    );
   }
 
   Widget _titleCard(ItemDetail? d, {required bool wide}) {
