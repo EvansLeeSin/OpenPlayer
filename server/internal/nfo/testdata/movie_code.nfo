@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<movie>
+  <premiered>2026-09-15</premiered>
+  <year>2026</year>
+  <num>abc-123</num>
+  <title>ABC-123 示例标题</title>
+  <originaltitle>ABC-123 サンプル</originaltitle>
+  <mpaa>JP-18+</mpaa>
+  <actor><name>演员丙</name><type>Actor</type></actor>
+  <rating>4.47</rating>
+  <criticrating>44</criticrating>
+  <runtime>120</runtime>
+  <series>示例系列</series>
+  <set></set>
+  <maker>MakerX</maker>
+  <publisher>PublisherX</publisher>
+  <label>LabelX</label>
+  <tag>标签一</tag>
+  <genre>标签一</genre>
+  <poster>/api/resources/abcdef0123456789</poster>
+  <cover>https://img.example.com/covers/ab/ABC123.jpg</cover>
+  <director>导演乙</director>
+  <javdbid>https://example.com/v/xyz</javdbid>
+</movie>

@@ -29,6 +29,8 @@ const usage = `用法: openplayer [-data 目录] <命令>
   token            显示 App 连接用的访问令牌
   token -rotate    生成新令牌（旧令牌立即失效）
   ls [路径]        列出 OpenList 目录，用来检查连接
+  detect [-json] <路径>
+                   只读识别：列出该目录下会被识别成哪些电影、剧集和合集（不写数据库）
   version          显示版本
 `
 
@@ -56,6 +58,8 @@ func main() {
 		err = token(*dataDir, args)
 	case "ls":
 		err = ls(*dataDir, args)
+	case "detect":
+		err = detectCmd(*dataDir, args)
 	case "version":
 		fmt.Println(version)
 	default:

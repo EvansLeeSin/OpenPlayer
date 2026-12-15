@@ -1,0 +1,16 @@
+<?xml version='1.0' encoding='utf-8'?>
+<movie>
+  <title>Scene Title</title>
+  <plot>Scene plot.</plot>
+  <studio>Studio Club</studio>
+  <premiered>2023-01-06</premiered>
+  <runtime>28</runtime>
+  <set>
+    <name>Feature Film</name>
+  </set>
+  <uniqueid type="studioclub" default="true">115183</uniqueid>
+  <website>https://example.com/scene/115183</website>
+  <thumb aspect="poster">feature_sc1_2160p-poster.jpg</thumb>
+  <thumb aspect="landscape">feature_sc1_2160p-fanart.jpg</thumb>
+  <fileinfo><streamdetails><video><codec>h264</codec><width>3840</width><height>2160</height><durationinseconds>1654</durationinseconds></video></streamdetails></fileinfo>
+</movie>

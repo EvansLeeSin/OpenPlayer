@@ -39,3 +39,26 @@ pushes `ghcr.io/evansleesin/openplayer:vX.Y.Z` (amd64 + arm64).
 |---|---|---|---|
 | GET | `/api/health` | no | status, version, schema, OpenList reachability |
 | GET | `/api/openlist/list?path=` | Bearer | list an OpenList folder |
+
+## Commands
+
+| Command | |
+|---|---|
+| `openplayer serve` | run the server (default) |
+| `openplayer token [-rotate]` | print / regenerate the app access token |
+| `openplayer ls <path>` | list an OpenList folder (connection check) |
+| `openplayer detect [-json] <path>` | dry run: show which movies, shows, versions, parts, subtitles, artwork and collections would be recognised under a folder; writes nothing |
+
+## Recognition rules (M2)
+
+- `internal/nfo`: lenient NFO parser (BOM, GBK, UTF-16, CDATA, trailing URL lines,
+  multi-episode files, MDC-style `<num>/<cover>`, per-scene `<movie>` files);
+  adverts and HTML return `ErrNotNFO`.
+- `internal/naming`: file types, season folders, `SxxEyy`/`第N集`, versions
+  (`Name - 2160p`), parts (`-CD2`, `_2`, `b`), product codes (`ABC-123`,
+  `abc00123`, `-C` = Chinese-subtitle version), subtitle languages, artwork
+  roles, and titles of unscraped release names.
+- `internal/detect`: turns a folder tree into items: one title per video group,
+  TV shows from `tvshow.nfo`, release packs (folders with several titles) as
+  collections, `<set>`/`<series>` collections, artwork candidates (local files
+  first, NFO URLs after).

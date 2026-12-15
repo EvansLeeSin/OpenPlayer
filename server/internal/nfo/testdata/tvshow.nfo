@@ -1,0 +1,22 @@
+﻿<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<tvshow>
+  <plot>复仇故事。</plot>
+  <title>示例剧集</title>
+  <originaltitle>Sample Show</originaltitle>
+  <director tmdbid="1">导演丙</director>
+  <rating>8.522</rating>
+  <year>2022</year>
+  <imdb_id>tt0000002</imdb_id>
+  <premiered>2022-12-30</premiered>
+  <uniqueid type="tmdb">202</uniqueid>
+  <uniqueid type="tvdb">303</uniqueid>
+  <tvdbid>303</tvdbid>
+  <episodeguide>{"tmdb":"202"}</episodeguide>
+  <season>-1</season>
+  <episode>-1</episode>
+  <thumb aspect="poster" type="season" season="1">https://image.tmdb.org/t/p/original/s1.jpg</thumb>
+  <ratings>
+    <rating name="themoviedb" max="10"><value>8.1</value></rating>
+    <rating name="imdb" max="5" default="true"><value>4.5</value></rating>
+  </ratings>
+</tvshow>

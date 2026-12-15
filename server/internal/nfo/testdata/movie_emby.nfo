@@ -1,0 +1,61 @@
+﻿<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<movie>
+  <plot><![CDATA[一位老人把气球绑在房子上，
+飞向南美。]]></plot>
+  <outline>飞吧</outline>
+  <lockdata>false</lockdata>
+  <dateadded>2024-06-04 22:57:34</dateadded>
+  <title>示例电影</title>
+  <originaltitle>Sample Movie</originaltitle>
+  <actor>
+    <name>演员甲</name>
+    <role>主角 Hero</role>
+    <type>Actor</type>
+    <thumb>https://image.tmdb.org/t/p/original/actor1.jpg</thumb>
+  </actor>
+  <actor>
+    <name>演员乙</name>
+    <role>配角</role>
+    <type>Actor</type>
+  </actor>
+  <director>导演甲</director>
+  <rating>7.958</rating>
+  <year>2009</year>
+  <sorttitle>示例电影</sorttitle>
+  <mpaa>PG</mpaa>
+  <imdbid>tt0000001</imdbid>
+  <tmdbid>101</tmdbid>
+  <premiered>2009-05-28</premiered>
+  <releasedate>2009-05-28</releasedate>
+  <criticrating>98</criticrating>
+  <runtime>96</runtime>
+  <tagline>飞吧</tagline>
+  <country>United States of America</country>
+  <genre>动画</genre>
+  <genre>喜剧 / 家庭</genre>
+  <studio>Studio A</studio>
+  <tag>balloon</tag>
+  <uniqueid type="imdb">tt0000001</uniqueid>
+  <uniqueid type="tmdb" default="true">101</uniqueid>
+  <id>tt0000001</id>
+  <set><name>示例合集</name></set>
+  <thumb aspect="poster">https://image.tmdb.org/t/p/original/poster.jpg</thumb>
+  <fanart><thumb>https://image.tmdb.org/t/p/original/fanart.jpg</thumb></fanart>
+  <fileinfo>
+    <streamdetails>
+      <video>
+        <codec>hevc</codec>
+        <width>3840</width>
+        <height>2160</height>
+        <hdrtype>hdr10</hdrtype>
+        <duration>96</duration>
+        <durationinseconds>5767</durationinseconds>
+      </video>
+      <audio><codec>truehd</codec><language>eng</language><channels>8</channels></audio>
+      <audio><codec>ac3</codec><language>chi</language><channels>6</channels></audio>
+      <subtitle><language>chi</language></subtitle>
+      <subtitle />
+    </streamdetails>
+  </fileinfo>
+</movie>
+https://www.themoviedb.org/movie/101
