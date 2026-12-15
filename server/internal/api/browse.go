@@ -91,19 +91,21 @@ type Img struct {
 
 // Entry is one card on a wall: an item or a folded release pack.
 type Entry struct {
-	Type       string `json:"type"` // item | collection
-	ID         int64  `json:"id"`
-	Title      string `json:"title"`
-	SortKey    string `json:"sortKey"`
-	Year       int    `json:"year,omitempty"`
-	Kind       string `json:"kind,omitempty"` // movie | tvshow | pack | set | series
-	Code       string `json:"code,omitempty"`
-	Unscraped  bool   `json:"unscraped,omitempty"`
-	Unplayable bool   `json:"unplayable,omitempty"`
-	Count      int    `json:"count,omitempty"`
-	Poster     *Img   `json:"poster,omitempty"`
-	AddedAt    string `json:"addedAt"`
-	LibraryID  int64  `json:"libraryId"`
+	Type       string  `json:"type"` // item | collection
+	ID         int64   `json:"id"`
+	Title      string  `json:"title"`
+	SortKey    string  `json:"sortKey"`
+	Year       int     `json:"year,omitempty"`
+	Kind       string  `json:"kind,omitempty"` // movie | tvshow | pack | set | series
+	Code       string  `json:"code,omitempty"`
+	Unscraped  bool    `json:"unscraped,omitempty"`
+	Unplayable bool    `json:"unplayable,omitempty"`
+	Count      int     `json:"count,omitempty"`
+	Poster     *Img    `json:"poster,omitempty"`
+	AddedAt    string  `json:"addedAt"`
+	LibraryID  int64   `json:"libraryId"`
+	Progress   float64 `json:"progress,omitempty"` // 0..1, partly watched
+	Watched    bool    `json:"watched,omitempty"`
 }
 
 type libInfo struct {
@@ -300,11 +302,19 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := struct {
-		Recent          []Entry   `json:"recent"`
-		Rows            []homeRow `json:"rows"`
-		PrivateLocked   int       `json:"privateLocked"`
-		PrivateUnlocked bool      `json:"privateUnlocked"`
+		Continue        []continueOut `json:"continue"`
+		Recent          []Entry       `json:"recent"`
+		Rows            []homeRow     `json:"rows"`
+		PrivateLocked   int           `json:"privateLocked"`
+		PrivateUnlocked bool          `json:"privateUnlocked"`
 	}{Recent: []Entry{}, Rows: []homeRow{}, PrivateLocked: hidden, PrivateUnlocked: unlocked}
+	if out.Continue, err = s.continueWatching(ctx, unlocked); err != nil {
+		s.writeLookupError(w, err, "播放进度")
+		return
+	}
+	if out.Continue == nil {
+		out.Continue = []continueOut{}
+	}
 
 	// Recently added: public libraries only, even when unlocked.
 	rows, err := s.Store.DB.QueryContext(ctx, itemCardSelect+` JOIN library l ON l.id=m.library_id
@@ -324,6 +334,10 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(out.Recent) > homeRowSize {
 		out.Recent = out.Recent[:homeRowSize]
+	}
+	if err := s.annotate(ctx, out.Recent); err != nil {
+		s.writeLookupError(w, err, "条目")
+		return
 	}
 	for _, l := range libs {
 		entries, err := s.wall(ctx, "m.library_id=?", l.ID)
@@ -354,7 +368,7 @@ func (s *Server) wall(ctx context.Context, where string, args ...any) ([]Entry, 
 		return nil, err
 	}
 	sort.SliceStable(entries, func(i, j int) bool { return entries[i].AddedAt > entries[j].AddedAt })
-	return entries, nil
+	return entries, s.annotate(ctx, entries)
 }
 
 func (s *Server) libraryList(w http.ResponseWriter, r *http.Request) {
@@ -451,6 +465,10 @@ func (s *Server) collection(w http.ResponseWriter, r *http.Request) {
 		s.writeLookupError(w, err, "合集")
 		return
 	}
+	if err := s.annotate(ctx, c.Entries); err != nil {
+		s.writeLookupError(w, err, "合集")
+		return
+	}
 	c.Count = len(c.Entries)
 	if c.Poster == nil {
 		for _, e := range c.Entries {
@@ -489,6 +507,10 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request) {
 	for _, it := range items {
 		out = append(out, it.Entry)
 	}
+	if err := s.annotate(r.Context(), out); err != nil {
+		s.writeLookupError(w, err, "条目")
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"entries": out})
 }
 
@@ -521,6 +543,7 @@ type sourceOut struct {
 	Duration   int       `json:"duration,omitempty"`
 	Playable   bool      `json:"playable"`
 	Parts      []partOut `json:"parts"`
+	State      *stateOut `json:"state,omitempty"`
 }
 
 type personOut struct {
@@ -755,7 +778,18 @@ func (s *Server) sources(ctx context.Context, owner string, id int64) ([]sourceO
 		src.Parts = []partOut{part}
 		out = append(out, src)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	for i := range out {
+		st, err := s.sourceState(ctx, out[i].ID)
+		if err != nil {
+			return nil, err
+		}
+		out[i].State = st
+	}
+	return out, nil
 }
 
 func (s *Server) seasons(ctx context.Context, id int64) ([]seasonOut, error) {
@@ -848,5 +882,5 @@ func (s *Server) attachCollection(ctx context.Context, d *detailOut, collID int6
 		}
 	}
 	d.Collection = c
-	return nil
+	return s.annotate(ctx, c.Entries)
 }

@@ -3,7 +3,6 @@ package api
 import (
 	"database/sql"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"path"
 )
@@ -36,6 +35,16 @@ type playOut struct {
 	Playable bool              `json:"playable"`
 	Headers  map[string]string `json:"headers"`
 	Parts    []playPart        `json:"parts"`
+	// Where to start: the saved position unless it was finished.
+	Resume *stateOut `json:"resume,omitempty"`
+	// The next episode, for auto-play.
+	Next *playNext `json:"next,omitempty"`
+}
+
+type playNext struct {
+	SourceID int64  `json:"sourceId"`
+	Episode  string `json:"episode"`
+	Title    string `json:"title,omitempty"`
 }
 
 func (s *Server) play(w http.ResponseWriter, r *http.Request) {
@@ -60,12 +69,14 @@ func (s *Server) play(w http.ResponseWriter, r *http.Request) {
 			err = db.QueryRowContext(ctx, `SELECT e.item_id, e.season_no, e.episode_no, e.title, m.title, l.private
 				FROM episode e JOIN media_item m ON m.id=e.item_id JOIN library l ON l.id=m.library_id WHERE e.id=?`, ownerID).
 				Scan(&out.ItemID, &season, &ep, &epTitle, &out.Title, &private)
-			out.Subtitle = fmt.Sprintf("第 %d 季第 %d 集", season, ep)
-			if season == 0 {
-				out.Subtitle = fmt.Sprintf("特别篇 %d", ep)
-			}
+			out.Subtitle = episodeLabel(season, ep)
 			if epTitle.String != "" {
 				out.Subtitle += "　" + epTitle.String
+			}
+			if err == nil {
+				if n, nerr := s.nextEpisode(ctx, out.ItemID, season, ep, false); nerr == nil && n != nil {
+					out.Next = &playNext{SourceID: n.sourceID, Episode: episodeLabel(n.season, n.episode), Title: n.title}
+				}
 			}
 		} else {
 			out.ItemID = ownerID
@@ -87,6 +98,9 @@ func (s *Server) play(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out.Headers = map[string]string{"Authorization": tok}
+	if st, err := s.sourceState(ctx, id); err == nil && st != nil && !st.Finished && (st.Part > 0 || st.Position >= 10) {
+		out.Resume = st
+	}
 	rows, err := db.QueryContext(ctx, "SELECT part_no, locator, COALESCE(size,0), subtitles_json FROM play_part WHERE play_source_id=? ORDER BY part_no", id)
 	if err != nil {
 		s.writeLookupError(w, err, "播放来源")
