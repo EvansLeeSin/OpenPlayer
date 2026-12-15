@@ -12,37 +12,15 @@ import 'features/shell/app_shell.dart';
 
 final rootNavigator = GlobalKey<NavigatorState>();
 
-class OpenPlayerApp extends StatelessWidget {
+/// Loads the session, then shows the login page or the app.
+class OpenPlayerApp extends StatefulWidget {
   const OpenPlayerApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    SystemChrome.setSystemUIOverlayStyle(
-      const SystemUiOverlayStyle(
-        statusBarColor: Colors.transparent,
-        systemNavigationBarColor: OpColors.black,
-        statusBarIconBrightness: Brightness.light,
-      ),
-    );
-    return MaterialApp(
-      title: 'OpenPlayer',
-      debugShowCheckedModeBanner: false,
-      theme: buildTheme(),
-      navigatorKey: rootNavigator,
-      home: const StartupGate(),
-    );
-  }
+  State<OpenPlayerApp> createState() => _OpenPlayerAppState();
 }
 
-/// Login screen until there is a server session, then the app.
-class StartupGate extends StatefulWidget {
-  const StartupGate({super.key});
-
-  @override
-  State<StartupGate> createState() => _StartupGateState();
-}
-
-class _StartupGateState extends State<StartupGate> {
+class _OpenPlayerAppState extends State<OpenPlayerApp> {
   ServerSession? _session;
   AppSettings? _settings;
   OpApi? _api;
@@ -51,6 +29,13 @@ class _StartupGateState extends State<StartupGate> {
   @override
   void initState() {
     super.initState();
+    SystemChrome.setSystemUIOverlayStyle(
+      const SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        systemNavigationBarColor: OpColors.black,
+        statusBarIconBrightness: Brightness.light,
+      ),
+    );
     _load();
   }
 
@@ -93,20 +78,60 @@ class _StartupGateState extends State<StartupGate> {
 
   @override
   Widget build(BuildContext context) {
-    final session = _session, settings = _settings;
+    final session = _session, settings = _settings, api = _api, lock = _lock;
     if (session == null || settings == null) {
-      return const Scaffold(body: SizedBox.shrink());
+      return AppFrame(home: const Scaffold(body: SizedBox.shrink()));
     }
-    final api = _api, lock = _lock;
     if (api == null || lock == null || !session.loggedIn) {
-      return ServerLoginPage(session: session, onLoggedIn: _start);
+      return AppFrame(
+        home: ServerLoginPage(session: session, onLoggedIn: _start),
+      );
     }
+    return AppFrame(
+      scope: (api: api, session: session, lock: lock, settings: settings),
+      home: AppShell(onSignOut: _signedOut),
+    );
+  }
+}
+
+/// MaterialApp with the services *above* it, so every pushed route (detail,
+/// walls, unlock, player) can reach them - routes are siblings of `home`,
+/// not its descendants.
+class AppFrame extends StatelessWidget {
+  const AppFrame({
+    super.key,
+    required this.home,
+    this.scope,
+    this.navigatorKey,
+  });
+
+  final Widget home;
+  final ({
+    OpApi api,
+    ServerSession session,
+    PrivateLock lock,
+    AppSettings settings,
+  })?
+  scope;
+  final GlobalKey<NavigatorState>? navigatorKey;
+
+  @override
+  Widget build(BuildContext context) {
+    final app = MaterialApp(
+      title: 'OpenPlayer',
+      debugShowCheckedModeBanner: false,
+      theme: buildTheme(),
+      navigatorKey: navigatorKey ?? rootNavigator,
+      home: home,
+    );
+    final s = scope;
+    if (s == null) return app;
     return AppScope(
-      api: api,
-      session: session,
-      privateLock: lock,
-      settings: settings,
-      child: AppShell(onSignOut: _signedOut),
+      api: s.api,
+      session: s.session,
+      privateLock: s.lock,
+      settings: s.settings,
+      child: app,
     );
   }
 }

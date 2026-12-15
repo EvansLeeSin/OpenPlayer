@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:openplayer/app.dart';
 import 'package:openplayer/app_scope.dart';
 import 'package:openplayer/core/api/models.dart';
 import 'package:openplayer/core/api/op_api.dart';
@@ -534,6 +535,33 @@ void main() {
       await File('$shotsDir/$name.png').writeAsBytes(png!.buffer.asUint8List());
     });
   }
+
+  // Regression: routes pushed from the shell must still see AppScope.
+  testWidgets('opening a poster loads its detail page', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await tester.runAsync(() async {
+      session = await ServerSession.memory(baseUrl: 'http://192.168.1.20:8095');
+      settings = await AppSettings.load();
+    });
+    api = FakeApi(session);
+    lock = FakeLock(api);
+    OpImage.debugProvider = null;
+    await tester.pumpWidget(
+      AppFrame(
+        navigatorKey: GlobalKey<NavigatorState>(),
+        scope: (api: api, session: session, lock: lock, settings: settings),
+        home: const WallPage.library(id: 1, title: '电影'),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    await tester.tap(find.text('飞屋环游记').first);
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(tester.takeException(), isNull);
+    expect(find.textContaining('一场说走就走的旅行'), findsOneWidget);
+  });
 
   const phone = Size(412, 915);
   const tablet = Size(1280, 800);
