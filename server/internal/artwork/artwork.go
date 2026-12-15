@@ -109,6 +109,9 @@ const (
 	maxBytes  = 25 << 20 // largest image download
 	maxPixels = 50e6     // refuse to decode anything bigger (~7000×7000)
 	bigPixels = 8e6      // after decoding more than this, return memory to the OS
+
+	downloadTimeout = 60 * time.Second
+	frameTimeout    = 3 * time.Minute // ffprobe + ffmpeg (+ fallback) on a slow NAS
 )
 
 var ErrNotFound = errors.New("artwork not found")
@@ -183,13 +186,17 @@ func (s *Service) origPath(r *Record) string {
 	return filepath.Join(s.dirOf(r), "orig."+ext)
 }
 
+// fetch has no overall deadline: waiting for the heavy slot can take
+// minutes while ffmpeg works on other videos. Downloads and ffmpeg get
+// their own timeouts once they actually start.
 func (s *Service) fetch(ctx context.Context, r *Record) (*Record, error) {
-	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
-	defer cancel()
 	s.init()
 	data, err := s.originBytes(ctx, r)
 	if err == nil {
 		err = s.process(ctx, r, data)
+	}
+	if err != nil && ctx.Err() != nil {
+		return r, err // shutting down or the request went away: not the image's fault
 	}
 	if err != nil {
 		s.DB.Exec("UPDATE artwork SET status='failed', attempts=attempts+1, error=?, updated_at=? WHERE id=?", trimErr(err), now(), r.ID)
@@ -215,6 +222,8 @@ func now() string { return time.Now().UTC().Format(time.RFC3339) }
 func (s *Service) originBytes(ctx context.Context, r *Record) ([]byte, error) {
 	switch r.Kind {
 	case "source":
+		ctx, cancel := context.WithTimeout(ctx, downloadTimeout)
+		defer cancel()
 		rc, err := s.Source.Open(ctx, r.Locator)
 		if err != nil {
 			return nil, err
@@ -248,6 +257,8 @@ var refererByHost = map[string]string{
 }
 
 func (s *Service) download(ctx context.Context, raw string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, downloadTimeout)
+	defer cancel()
 	u, err := url.Parse(raw)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
 		return nil, fmt.Errorf("bad image url")

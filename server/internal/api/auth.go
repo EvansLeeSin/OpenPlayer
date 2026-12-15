@@ -68,7 +68,7 @@ func (s *Server) validToken(r *http.Request, t string) bool {
 func (s *Server) auth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !s.validToken(r, bearer(r)) {
-			if r.URL.Path == "/debug" {
+			if strings.HasPrefix(r.URL.Path, "/debug") {
 				http.Redirect(w, r, "/login?next=/debug", http.StatusSeeOther)
 				return
 			}

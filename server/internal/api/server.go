@@ -43,6 +43,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /api/scan", s.auth(http.HandlerFunc(s.scanStatus)))
 	mux.Handle("GET /api/image/{id}", s.auth(http.HandlerFunc(s.image)))
 	mux.Handle("GET /debug", s.auth(http.HandlerFunc(s.debugPage)))
+	mux.Handle("POST /debug/scan", s.auth(http.HandlerFunc(s.debugScan)))
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "没有这个接口："+r.Method+" "+r.URL.Path)
 	})

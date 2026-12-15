@@ -314,6 +314,7 @@ func (dt *detector) movies(d *Dir) bool {
 				it.Code = folder.Code
 			}
 		}
+		it.Title = naming.StripCode(it.Title, it.Code)
 		if it.Title == "" {
 			it.Title = it.Code
 		}

@@ -53,6 +53,8 @@ func (s *Service) grabFrame(ctx context.Context, path string) ([]byte, error) {
 		return nil, err
 	}
 	defer release()
+	ctx, cancel := context.WithTimeout(ctx, frameTimeout)
+	defer cancel()
 	at := 60.0
 	if d := s.duration(ctx, u, headers); d > 0 {
 		at = d * 0.1
