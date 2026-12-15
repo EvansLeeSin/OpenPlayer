@@ -1,15 +1,20 @@
-# Build from source (used by CI / anyone with Docker Hub + Go module access).
-# NAS users: see deploy/ for the smaller image built from release binaries.
-FROM golang:1.27-alpine AS build
+# OpenPlayer server image (linux/amd64 + linux/arm64).
+# Built by .github/workflows/server.yml and pushed to ghcr.io/evansleesin/openplayer.
+# The Go build runs on the build host and cross-compiles, so only the small
+# runtime stage executes under emulation.
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build
 ARG VERSION=dev
-ARG GOPROXY=https://proxy.golang.org,direct
+ARG TARGETOS
+ARG TARGETARCH
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
-RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/openplayer ./cmd/openplayer
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
+    go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/openplayer ./cmd/openplayer
 
-FROM alpine:3.22
+FROM alpine:3.25
+# ffmpeg: frame grabs for videos without artwork (M3).
 RUN apk add --no-cache ffmpeg ca-certificates tzdata
 COPY --from=build /out/openplayer /usr/local/bin/openplayer
 ENV OPENPLAYER_DATA_DIR=/data

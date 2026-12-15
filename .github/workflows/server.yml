@@ -1,0 +1,104 @@
+name: server
+
+# Tests on every push/PR touching server/.
+# Tag server-vX.Y.Z → release binaries + multi-arch image on GHCR.
+on:
+  push:
+    branches: [main]
+    paths: ['server/**', '.github/workflows/server.yml']
+    tags: ['server-v*']
+  pull_request:
+    paths: ['server/**', '.github/workflows/server.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: server
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - name: gofmt
+        run: test -z "$(gofmt -l . | tee /dev/stderr)"
+      - run: go vet ./...
+      - run: go test -race ./...
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/server-v')
+    needs: test
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Version
+        id: v
+        run: echo "version=${GITHUB_REF_NAME#server-}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+
+      - name: Binaries
+        run: |
+          mkdir -p dist
+          for a in arm64 amd64; do
+            CGO_ENABLED=0 GOOS=linux GOARCH=$a go build -trimpath \
+              -ldflags "-s -w -X main.version=${{ steps.v.outputs.version }}" \
+              -o dist/openplayer-linux-$a ./cmd/openplayer
+          done
+          (cd dist && sha256sum openplayer-* > SHA256SUMS && cat SHA256SUMS)
+
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/evansleesin/openplayer
+          tags: |
+            type=raw,value=${{ steps.v.outputs.version }}
+            type=raw,value=latest
+          labels: |
+            org.opencontainers.image.title=OpenPlayer server
+            org.opencontainers.image.description=Indexes OpenList NFO libraries for the OpenPlayer Android app
+
+      - uses: docker/build-push-action@v7
+        with:
+          context: server
+          platforms: linux/amd64,linux/arm64
+          push: true
+          build-args: VERSION=${{ steps.v.outputs.version }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - uses: softprops/action-gh-release@v3
+        with:
+          name: 服务端 ${{ steps.v.outputs.version }}
+          prerelease: true
+          files: |
+            server/dist/openplayer-linux-arm64
+            server/dist/openplayer-linux-amd64
+            server/dist/SHA256SUMS
+          body: |
+            镜像：`ghcr.io/evansleesin/openplayer:${{ steps.v.outputs.version }}`（linux/arm64、linux/amd64）
+            部署方法见仓库 `deploy/README.md`。

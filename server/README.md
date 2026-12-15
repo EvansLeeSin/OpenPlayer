@@ -12,17 +12,11 @@ go test ./...
 OPENLIST_URL=http://openlist:5244 OPENLIST_USERNAME=u OPENLIST_PASSWORD=p go run ./cmd/openplayer -data ./data serve
 ```
 
-## Release binaries
+## Release
 
-```bash
-V=v0.1.0
-for a in arm64 amd64; do
-  CGO_ENABLED=0 GOOS=linux GOARCH=$a go build -trimpath \
-    -ldflags "-s -w -X main.version=$V" -o dist/openplayer-linux-$a ./cmd/openplayer
-done
-```
-
-Published as GitHub release `server-$V`; `deploy/Dockerfile` downloads them.
+Push a tag `server-vX.Y.Z`. `.github/workflows/server.yml` runs the tests,
+attaches `openplayer-linux-{arm64,amd64}` + `SHA256SUMS` to the release and
+pushes `ghcr.io/evansleesin/openplayer:vX.Y.Z` (amd64 + arm64).
 
 ## Configuration
 
