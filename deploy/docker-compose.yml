@@ -1,7 +1,7 @@
 # OpenPlayer 服务端。用法见 deploy/README.md。
 services:
   openplayer:
-    image: ghcr.io/evansleesin/openplayer:v0.1.1
+    image: ghcr.io/evansleesin/openplayer:v0.2.0
     container_name: openplayer
     restart: unless-stopped
     ports:
