@@ -15,6 +15,15 @@ class PlatformInfo {
       (await _channel.invokeMethod<String>('filesDir'))!;
   static PlatformInfo? _cached;
 
+  /// versionName from the APK, e.g. "0.1.0".
+  static Future<String> appVersion() async {
+    try {
+      return await _channel.invokeMethod<String>('version') ?? '';
+    } catch (_) {
+      return '';
+    }
+  }
+
   static Future<PlatformInfo> get() async {
     if (_cached != null) return _cached!;
     try {

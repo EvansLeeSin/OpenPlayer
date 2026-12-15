@@ -1,26 +1,40 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
-import 'core/openlist/openlist_client.dart';
+import 'app_scope.dart';
+import 'core/api/op_api.dart';
+import 'core/api/session.dart';
+import 'core/private_lock.dart';
 import 'core/settings.dart';
 import 'design/tokens.dart';
-import 'features/browser/browser_page.dart';
-import 'features/connect/connect_page.dart';
+import 'features/connect/server_login_page.dart';
+import 'features/shell/app_shell.dart';
+
+final rootNavigator = GlobalKey<NavigatorState>();
 
 class OpenPlayerApp extends StatelessWidget {
   const OpenPlayerApp({super.key});
 
   @override
   Widget build(BuildContext context) {
+    SystemChrome.setSystemUIOverlayStyle(
+      const SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        systemNavigationBarColor: OpColors.black,
+        statusBarIconBrightness: Brightness.light,
+      ),
+    );
     return MaterialApp(
       title: 'OpenPlayer',
       debugShowCheckedModeBanner: false,
       theme: buildTheme(),
+      navigatorKey: rootNavigator,
       home: const StartupGate(),
     );
   }
 }
 
-/// Decides between the connect screen and the file browser.
+/// Login screen until there is a server session, then the app.
 class StartupGate extends StatefulWidget {
   const StartupGate({super.key});
 
@@ -29,26 +43,70 @@ class StartupGate extends StatefulWidget {
 }
 
 class _StartupGateState extends State<StartupGate> {
-  late final Future<AppSettings> _settings = AppSettings.load();
+  ServerSession? _session;
+  AppSettings? _settings;
+  OpApi? _api;
+  PrivateLock? _lock;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final session = await ServerSession.load();
+    final settings = await AppSettings.load();
+    if (!mounted) return;
+    setState(() {
+      _session = session;
+      _settings = settings;
+    });
+    if (session.loggedIn) _start();
+  }
+
+  void _start() {
+    _lock?.dispose();
+    final api = OpApi(_session!);
+    final lock = PrivateLock(api);
+    api.onUnauthorized = _signedOut;
+    lock.onLocked = () =>
+        rootNavigator.currentState?.popUntil((r) => r.isFirst);
+    setState(() {
+      _api = api;
+      _lock = lock;
+    });
+  }
+
+  Future<void> _signedOut() async {
+    _lock?.lock();
+    await _session?.clear();
+    rootNavigator.currentState?.popUntil((r) => r.isFirst);
+    if (mounted) setState(() => _api = null);
+  }
+
+  @override
+  void dispose() {
+    _lock?.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<AppSettings>(
-      future: _settings,
-      builder: (context, snap) {
-        final settings = snap.data;
-        if (settings == null) {
-          return const Scaffold(body: SizedBox.shrink());
-        }
-        if (!settings.hasLogin) {
-          return ConnectPage(settings: settings);
-        }
-        return BrowserPage(
-          client: OpenListClient.fromSettings(settings),
-          settings: settings,
-          path: '/',
-        );
-      },
+    final session = _session, settings = _settings;
+    if (session == null || settings == null) {
+      return const Scaffold(body: SizedBox.shrink());
+    }
+    final api = _api, lock = _lock;
+    if (api == null || lock == null || !session.loggedIn) {
+      return ServerLoginPage(session: session, onLoggedIn: _start);
+    }
+    return AppScope(
+      api: api,
+      session: session,
+      privateLock: lock,
+      settings: settings,
+      child: AppShell(onSignOut: _signedOut),
     );
   }
 }

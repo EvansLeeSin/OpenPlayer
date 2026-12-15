@@ -39,6 +39,7 @@ ThemeData buildTheme() {
   );
   return ThemeData(
     useMaterial3: true,
+    fontFamily: 'NotoSansSC',
     colorScheme: scheme,
     scaffoldBackgroundColor: OpColors.black,
     dividerColor: OpColors.rule,

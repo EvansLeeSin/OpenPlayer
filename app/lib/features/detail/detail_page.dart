@@ -1,0 +1,847 @@
+import 'package:flutter/material.dart';
+
+import '../../app_scope.dart';
+import '../../core/api/models.dart';
+import '../../core/api/op_api.dart';
+import '../../design/tokens.dart';
+import '../../design/type.dart';
+import '../../design/widgets/entry_card.dart';
+import '../../design/widgets/op_image.dart';
+import '../common/loader.dart';
+import '../common/nav.dart';
+import '../library/wall_page.dart';
+import 'format.dart';
+import 'gallery_page.dart';
+
+/// Item detail. The one bold element is the title card: Noto Serif SC
+/// Black over the item's own fanart, whose colour also tints the page.
+class DetailPage extends StatefulWidget {
+  const DetailPage({super.key, required this.id, this.preview, this.heroTag});
+  final int id;
+  final Entry? preview;
+  final Object? heroTag;
+
+  @override
+  State<DetailPage> createState() => _DetailPageState();
+}
+
+class _DetailPageState extends State<DetailPage> {
+  ItemDetail? _d;
+  String? _error;
+  int _source = 0;
+  int _season = 0;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_d == null && _error == null) _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final r = await AppScope.of(context).api.item(widget.id);
+      if (!mounted) return;
+      setState(() {
+        _d = r.data;
+        _error = null;
+        _season = 0;
+      });
+    } on OpException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    final wide = size.width >= 900 && size.width > size.height;
+    final d = _d;
+    final tint = parseHexColor(
+      (d?.fanart ?? d?.poster ?? widget.preview?.poster)?.color,
+    );
+    final tone = Color.lerp(OpColors.black, tint ?? OpColors.black, 0.22)!;
+    return Scaffold(
+      backgroundColor: OpColors.black,
+      body: wide
+          ? _wideLayout(context, d, tone)
+          : _phoneLayout(context, d, tone, size),
+    );
+  }
+
+  // ---- layouts ----
+
+  Widget _phoneLayout(
+    BuildContext context,
+    ItemDetail? d,
+    Color tone,
+    Size size,
+  ) {
+    // Whole pixels: a fractional edge shows as a hairline between the
+    // header gradient and the content below.
+    final headerH = (size.height * 0.45).clamp(260.0, 520.0).roundToDouble();
+    return Stack(
+      children: [
+        CustomScrollView(
+          slivers: [
+            SliverToBoxAdapter(
+              child: SizedBox(
+                height: headerH,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    _backdrop(d),
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          stops: const [0, 0.25, 0.55, 1],
+                          colors: [
+                            Colors.black.withValues(alpha: 0.45),
+                            Colors.transparent,
+                            tone.withValues(alpha: 0.35),
+                            tone,
+                          ],
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      left: 16,
+                      right: 16,
+                      bottom: 4,
+                      child: _titleCard(d, wide: false),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            SliverToBoxAdapter(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [tone, OpColors.black],
+                    stops: const [0, 1],
+                  ),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                  child: _infoLine(d),
+                ),
+              ),
+            ),
+            ..._body(context, d, padding: 16),
+          ],
+        ),
+        _backButton(context),
+      ],
+    );
+  }
+
+  Widget _wideLayout(BuildContext context, ItemDetail? d, Color tone) {
+    return Row(
+      children: [
+        Expanded(
+          flex: 4,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              _backdrop(d),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.centerLeft,
+                    end: Alignment.centerRight,
+                    stops: const [0, 0.55, 1],
+                    colors: [
+                      tone.withValues(alpha: 0.2),
+                      tone.withValues(alpha: 0.55),
+                      OpColors.black,
+                    ],
+                  ),
+                ),
+              ),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    stops: const [0, 0.4, 1],
+                    colors: [
+                      Colors.black.withValues(alpha: 0.4),
+                      Colors.transparent,
+                      Colors.black.withValues(alpha: 0.85),
+                    ],
+                  ),
+                ),
+              ),
+              Positioned(
+                left: 32,
+                right: 24,
+                bottom: 32,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _titleCard(d, wide: true),
+                    const SizedBox(height: 12),
+                    _infoLine(d),
+                  ],
+                ),
+              ),
+              _backButton(context),
+            ],
+          ),
+        ),
+        Expanded(
+          flex: 6,
+          child: CustomScrollView(
+            slivers: [
+              SliverSafeArea(
+                bottom: false,
+                sliver: const SliverToBoxAdapter(child: SizedBox(height: 8)),
+              ),
+              ..._body(context, d, padding: 28),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _backButton(BuildContext context) => Positioned(
+    left: 0,
+    top: 0,
+    child: SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.all(8),
+        child: Material(
+          color: Colors.black.withValues(alpha: 0.35),
+          shape: const CircleBorder(),
+          child: IconButton(
+            tooltip: '返回',
+            icon: const Icon(Icons.arrow_back, color: OpColors.screen),
+            onPressed: () => Navigator.of(context).maybePop(),
+          ),
+        ),
+      ),
+    ),
+  );
+
+  Widget _backdrop(ItemDetail? d) {
+    final img = d == null ? widget.preview?.poster : (d.fanart ?? d.poster);
+    final child = OpImage(img: img, blur: true, alignment: Alignment.topCenter);
+    return widget.heroTag == null
+        ? child
+        : Hero(tag: widget.heroTag!, child: child);
+  }
+
+  Widget _titleCard(ItemDetail? d, {required bool wide}) {
+    final title = d?.title ?? widget.preview?.title ?? '';
+    final original = d?.originalTitle ?? '';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (original.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Text(
+              original,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: OpType.meta.copyWith(
+                color: OpColors.screen.withValues(alpha: 0.75),
+                letterSpacing: 1,
+              ),
+            ),
+          ),
+        Text(
+          title,
+          maxLines: 3,
+          overflow: TextOverflow.ellipsis,
+          style: OpType.titleCard(titleSize(title, wide: wide)).copyWith(
+            shadows: const [Shadow(blurRadius: 24, color: Colors.black54)],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _infoLine(ItemDetail? d) {
+    if (d == null) return const SizedBox(height: 20);
+    final src = d.sources.isEmpty
+        ? null
+        : d.sources[_source.clamp(0, d.sources.length - 1)];
+    final bits = <String>[
+      if (d.code.isNotEmpty) d.code,
+      if (d.year > 0) '${d.year}',
+      if (d.isShow) '${d.seasons.length} 季 ${d.episodeCount} 集',
+      if (!d.isShow)
+        formatRuntime(d.runtime > 0 ? d.runtime : (src?.duration ?? 0) ~/ 60),
+      if (d.rating > 0) '★ ${d.rating.toStringAsFixed(1)}',
+      ...d.genres.take(3),
+    ].where((s) => s.isNotEmpty);
+    return Text(
+      bits.join('　'),
+      style: OpType.meta.copyWith(
+        color: OpColors.screen.withValues(alpha: 0.8),
+      ),
+    );
+  }
+
+  // ---- body ----
+
+  List<Widget> _body(
+    BuildContext context,
+    ItemDetail? d, {
+    required double padding,
+  }) {
+    if (d == null) {
+      return [
+        SliverToBoxAdapter(
+          child: _error == null
+              ? const Padding(
+                  padding: EdgeInsets.all(48),
+                  child: Center(
+                    child: SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  ),
+                )
+              : ErrorState(
+                  message: _error!,
+                  onRetry: () {
+                    setState(() => _error = null);
+                    _load();
+                  },
+                ),
+        ),
+      ];
+    }
+    final pad = EdgeInsets.symmetric(horizontal: padding);
+    Widget box(Widget w, {double top = 28}) => SliverToBoxAdapter(
+      child: Padding(
+        padding: pad.copyWith(top: top),
+        child: w,
+      ),
+    );
+    return [
+      box(_actions(context, d), top: 20),
+      if (d.tagline.isNotEmpty)
+        box(
+          Text(
+            d.tagline,
+            style: OpType.cardTitle.copyWith(
+              fontSize: 16,
+              color: OpColors.screen.withValues(alpha: 0.85),
+            ),
+          ),
+          top: 24,
+        ),
+      if (d.plot.isNotEmpty)
+        box(_Plot(d.plot), top: d.tagline.isEmpty ? 24 : 10),
+      if (d.isShow && d.seasons.isNotEmpty) ..._seasons(context, d, pad),
+      if (d.people.isNotEmpty) box(_section('演职员', _People(d.people))),
+      if (d.extras.isNotEmpty) box(_section('剧照', _Extras(d.extras))),
+      if (d.collection != null && d.collection!.entries.isNotEmpty)
+        box(_collection(context, d.collection!)),
+      box(_facts(d)),
+      if (d.sources.isNotEmpty) box(_files(d)),
+      const SliverToBoxAdapter(child: SizedBox(height: 48)),
+    ];
+  }
+
+  Widget _section(String title, Widget child, {Widget? trailing}) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Row(
+        children: [
+          Expanded(child: Text(title, style: OpType.sectionTitle)),
+          ?trailing,
+        ],
+      ),
+      const SizedBox(height: 12),
+      child,
+    ],
+  );
+
+  Widget _actions(BuildContext context, ItemDetail d) {
+    final lock = AppScope.of(context).privateLock;
+    String label;
+    VoidCallback? onPlay;
+    String? note;
+    if (d.unplayable ||
+        (d.sources.isNotEmpty && d.sources.every((s) => !s.playable))) {
+      label = '不支持播放';
+      note = '光盘镜像（ISO）一期不支持播放。';
+    } else if (d.isShow) {
+      final first = d.seasons
+          .expand((s) => s.episodes)
+          .firstWhere(
+            (e) => e.sources.isNotEmpty,
+            orElse: () =>
+                const EpisodeInfo(id: 0, season: 0, episode: 0, sources: []),
+          );
+      label = first.id == 0 ? '没有可播放的集' : '播放第 ${first.episode} 集';
+      if (first.id != 0) {
+        onPlay = () => playSource(context, first.sources.first.id);
+      }
+    } else if (d.sources.isEmpty) {
+      label = '没有可播放的文件';
+    } else {
+      final src = d.sources[_source.clamp(0, d.sources.length - 1)];
+      label = src.parts.length > 1 ? '播放　共 ${src.parts.length} 段' : '播放';
+      onPlay = () => playSource(context, src.id);
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: OpColors.screen,
+                foregroundColor: OpColors.black,
+                disabledBackgroundColor: OpColors.raise,
+                disabledForegroundColor: OpColors.dim,
+                minimumSize: const Size(148, 48),
+                shape: const StadiumBorder(),
+              ),
+              onPressed: onPlay,
+              icon: Icon(onPlay == null ? Icons.block : Icons.play_arrow),
+              label: Text(label, style: OpType.label),
+            ),
+            if (!d.isShow && d.sources.length > 1)
+              OutlinedButton(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: OpColors.screen,
+                  side: const BorderSide(color: OpColors.rule),
+                  minimumSize: const Size(0, 48),
+                  shape: const StadiumBorder(),
+                ),
+                onPressed: () => _pickSource(context, d),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      d.sources[_source].display,
+                      style: OpType.meta.copyWith(color: OpColors.screen),
+                    ),
+                    const Icon(Icons.expand_more, size: 18),
+                  ],
+                ),
+              ),
+            if (d.library.private && lock.unlocked)
+              const Padding(
+                padding: EdgeInsets.only(left: 4),
+                child: Icon(Icons.lock_open, size: 18, color: OpColors.seal),
+              ),
+          ],
+        ),
+        if (note != null) ...[
+          const SizedBox(height: 10),
+          Text(note, style: OpType.meta),
+        ],
+      ],
+    );
+  }
+
+  Future<void> _pickSource(BuildContext context, ItemDetail d) async {
+    final i = await showModalBottomSheet<int>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
+              child: Text('选择版本', style: OpType.sectionTitle),
+            ),
+            for (var k = 0; k < d.sources.length; k++)
+              ListTile(
+                title: Text(d.sources[k].display),
+                subtitle: Text(
+                  [
+                    formatSize(d.sources[k].size),
+                    if (d.sources[k].parts.length > 1)
+                      '${d.sources[k].parts.length} 段',
+                    d.sources[k].parts.first.name,
+                  ].where((s) => s.isNotEmpty).join('　'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                trailing: k == _source
+                    ? const Icon(Icons.check, color: OpColors.gate)
+                    : null,
+                onTap: () => Navigator.pop(ctx, k),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (i != null) setState(() => _source = i);
+  }
+
+  List<Widget> _seasons(BuildContext context, ItemDetail d, EdgeInsets pad) {
+    final si = _season.clamp(0, d.seasons.length - 1);
+    final season = d.seasons[si];
+    return [
+      SliverToBoxAdapter(
+        child: Padding(
+          padding: pad.copyWith(top: 32, bottom: 8),
+          child: Row(
+            children: [
+              const Expanded(child: Text('剧集', style: OpType.sectionTitle)),
+              Text('${season.episodes.length} 集', style: OpType.meta),
+            ],
+          ),
+        ),
+      ),
+      if (d.seasons.length > 1)
+        SliverToBoxAdapter(
+          child: SizedBox(
+            height: 44,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              padding: pad,
+              itemCount: d.seasons.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 8),
+              itemBuilder: (context, i) => ChoiceChip(
+                label: Text(d.seasons[i].name),
+                selected: i == si,
+                showCheckmark: false,
+                selectedColor: OpColors.screen,
+                backgroundColor: OpColors.raise,
+                labelStyle: OpType.meta.copyWith(
+                  color: i == si ? OpColors.black : OpColors.screen,
+                ),
+                side: BorderSide.none,
+                shape: const StadiumBorder(),
+                onSelected: (_) => setState(() => _season = i),
+              ),
+            ),
+          ),
+        ),
+      SliverList.builder(
+        itemCount: season.episodes.length,
+        itemBuilder: (context, i) => Padding(
+          padding: pad,
+          child: _EpisodeTile(episode: season.episodes[i]),
+        ),
+      ),
+    ];
+  }
+
+  Widget _collection(BuildContext context, CollectionRef c) {
+    final landscape =
+        c.entries
+            .where((e) => e.poster?.known ?? false)
+            .fold<int>(0, (a, e) => a + (e.poster!.landscape ? 1 : -1)) >
+        0;
+    final cardW = landscape ? 200.0 : 112.0;
+    final imageH = landscape ? cardW * 9 / 16 : cardW * 3 / 2;
+    return _section(
+      c.kind == 'pack' ? '同一发布包' : '同合集　${c.name}',
+      SizedBox(
+        height: imageH + cardTextHeight,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          clipBehavior: Clip.none,
+          itemCount: c.entries.length,
+          separatorBuilder: (_, _) => const SizedBox(width: 8),
+          itemBuilder: (context, i) {
+            final e = c.entries[i];
+            final tag = 'coll${widget.id}-${e.id}';
+            return SizedBox(
+              width: cardW,
+              child: EntryCard(
+                entry: e,
+                landscape: landscape,
+                heroTag: tag,
+                onTap: () => openEntry(context, e, heroTag: tag),
+              ),
+            );
+          },
+        ),
+      ),
+      trailing: c.count > c.entries.length + 1 || c.kind == 'pack'
+          ? TextButton(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => WallPage.collection(id: c.id, title: c.name),
+                ),
+              ),
+              child: Text('全部 ${c.count}', style: OpType.meta),
+            )
+          : null,
+    );
+  }
+
+  Widget _facts(ItemDetail d) {
+    final rows = <(String, String)>[
+      if (d.director.isNotEmpty) ('导演', d.director),
+      if (d.studio.isNotEmpty) ('出品', d.studio),
+      if (d.premiered.isNotEmpty) ('上映', d.premiered),
+      if (d.mpaa.isNotEmpty) ('分级', d.mpaa),
+      if (d.genres.length > 3) ('类型', d.genres.join('　')),
+      if (d.tags.isNotEmpty) ('标签', d.tags.take(12).join('　')),
+      ('片库', d.library.name),
+      if (d.unscraped) ('来源', '没有 NFO，标题来自文件名'),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final (k, v) in rows)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(width: 48, child: Text(k, style: OpType.meta)),
+                Expanded(
+                  child: Text(
+                    v,
+                    style: OpType.meta.copyWith(
+                      color: OpColors.screen.withValues(alpha: 0.85),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _files(ItemDetail d) => _section(
+    '文件',
+    Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final s in d.sources)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  [
+                    s.display,
+                    if (s.audioCodec.isNotEmpty)
+                      s.audioCodec.toUpperCase() +
+                          (s.channels > 0 ? ' ${s.channels}ch' : ''),
+                    formatSize(s.size),
+                  ].where((x) => x.isNotEmpty).join('　'),
+                  style: OpType.meta.copyWith(color: OpColors.screen),
+                ),
+                for (final p in s.parts)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                      [
+                        p.name,
+                        if (s.parts.length > 1) formatSize(p.size),
+                        if (p.subtitles.isNotEmpty)
+                          '字幕：${p.subtitles.map((x) => x.label).join('、')}',
+                      ].join('　'),
+                      style: OpType.meta.copyWith(fontSize: 12),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+      ],
+    ),
+  );
+}
+
+class _Plot extends StatefulWidget {
+  const _Plot(this.text);
+  final String text;
+
+  @override
+  State<_Plot> createState() => _PlotState();
+}
+
+class _PlotState extends State<_Plot> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+    onTap: () => setState(() => _open = !_open),
+    child: AnimatedSize(
+      duration: const Duration(milliseconds: 160),
+      alignment: Alignment.topLeft,
+      child: Text(
+        widget.text.trim(),
+        maxLines: _open ? null : 4,
+        overflow: _open ? TextOverflow.visible : TextOverflow.ellipsis,
+        style: OpType.body.copyWith(
+          color: OpColors.screen.withValues(alpha: 0.88),
+        ),
+      ),
+    ),
+  );
+}
+
+class _EpisodeTile extends StatelessWidget {
+  const _EpisodeTile({required this.episode});
+  final EpisodeInfo episode;
+
+  @override
+  Widget build(BuildContext context) {
+    final e = episode;
+    final meta = [
+      formatRuntime(e.runtime),
+      e.aired,
+    ].where((s) => s.isNotEmpty).join('　');
+    return InkWell(
+      onTap: e.sources.isEmpty
+          ? null
+          : () => playSource(context, e.sources.first.id),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(3),
+              child: SizedBox(
+                width: 148,
+                height: 83,
+                child: OpImage(img: e.thumb),
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    e.title.isEmpty ? e.number : '${e.number}　${e.title}',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: OpType.cardTitle.copyWith(fontSize: 15),
+                  ),
+                  if (meta.isNotEmpty) ...[
+                    const SizedBox(height: 3),
+                    Text(meta, style: OpType.cardMeta),
+                  ],
+                  if (e.plot.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      e.plot,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: OpType.meta,
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _People extends StatelessWidget {
+  const _People(this.people);
+  final List<PersonInfo> people;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: 128,
+    child: ListView.separated(
+      scrollDirection: Axis.horizontal,
+      clipBehavior: Clip.none,
+      itemCount: people.length,
+      separatorBuilder: (_, _) => const SizedBox(width: 14),
+      itemBuilder: (context, i) {
+        final p = people[i];
+        final role = p.role == 'director' ? '导演' : p.character;
+        return SizedBox(
+          width: 72,
+          child: Column(
+            children: [
+              ClipOval(
+                child: SizedBox(
+                  width: 64,
+                  height: 64,
+                  child: p.thumb == null
+                      ? ColoredBox(
+                          color: OpColors.raise,
+                          child: Center(
+                            child: Text(
+                              p.name.characters.first,
+                              style: OpType.sectionTitle.copyWith(
+                                color: OpColors.dim,
+                              ),
+                            ),
+                          ),
+                        )
+                      : OpImage(img: p.thumb, alignment: Alignment.topCenter),
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                p.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: OpType.cardMeta.copyWith(color: OpColors.screen),
+              ),
+              if (role.isNotEmpty)
+                Text(
+                  role,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: OpType.cardMeta,
+                ),
+            ],
+          ),
+        );
+      },
+    ),
+  );
+}
+
+class _Extras extends StatelessWidget {
+  const _Extras(this.images);
+  final List<Img> images;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: 113,
+    child: ListView.separated(
+      scrollDirection: Axis.horizontal,
+      clipBehavior: Clip.none,
+      itemCount: images.length,
+      separatorBuilder: (_, _) => const SizedBox(width: 8),
+      itemBuilder: (context, i) => GestureDetector(
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => GalleryPage(images: images, initial: i),
+          ),
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(3),
+          child: SizedBox(
+            width: 200,
+            height: 113,
+            child: OpImage(img: images[i]),
+          ),
+        ),
+      ),
+    ),
+  );
+}

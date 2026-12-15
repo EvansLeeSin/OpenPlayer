@@ -30,9 +30,13 @@ void main() {
   });
 
   test('OpenList paths are encoded per segment', () {
-    expect(OpenListClient.encodePath('/电影/A B/c#1.mkv'),
-        '/%E7%94%B5%E5%BD%B1/A%20B/c%231.mkv');
-    expect(OpenListClient.normalizeBaseUrl('192.168.1.20:5244/'),
-        'http://192.168.1.20:5244');
+    expect(
+      OpenListClient.encodePath('/电影/A B/c#1.mkv'),
+      '/%E7%94%B5%E5%BD%B1/A%20B/c%231.mkv',
+    );
+    expect(
+      OpenListClient.normalizeBaseUrl('192.168.1.20:5244/'),
+      'http://192.168.1.20:5244',
+    );
   });
 }

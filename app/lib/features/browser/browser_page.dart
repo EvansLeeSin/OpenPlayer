@@ -6,7 +6,6 @@ import '../../core/player/player_engine.dart';
 import '../../core/settings.dart';
 import '../../design/tokens.dart';
 import '../player/player_page.dart';
-import '../settings/settings_page.dart';
 
 class BrowserPage extends StatefulWidget {
   const BrowserPage({
@@ -164,13 +163,12 @@ class _BrowserPageState extends State<BrowserPage> {
             ),
           if (widget.path == '/')
             IconButton(
-              tooltip: '设置',
-              icon: const Icon(Icons.tune),
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => SettingsPage(settings: widget.settings),
-                ),
-              ),
+              tooltip: '断开 OpenList',
+              icon: const Icon(Icons.logout),
+              onPressed: () async {
+                await widget.settings.clearLogin();
+                if (context.mounted) Navigator.of(context).pop();
+              },
             ),
         ],
       ),
