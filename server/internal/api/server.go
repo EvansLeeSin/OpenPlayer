@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/EvansLeeSin/OpenPlayer/server/internal/artwork"
+	"github.com/EvansLeeSin/OpenPlayer/server/internal/scan"
 	"github.com/EvansLeeSin/OpenPlayer/server/internal/source/openlist"
 	"github.com/EvansLeeSin/OpenPlayer/server/internal/store"
 )
@@ -22,12 +24,19 @@ type Server struct {
 	Store    *store.Store
 	OpenList *openlist.Client
 	Log      *slog.Logger
+	Scanner  *scan.Scanner    // nil in tests that do not need it
+	Artwork  *artwork.Service // nil in tests that do not need it
 }
 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", s.health)
 	mux.Handle("GET /api/openlist/list", s.auth(http.HandlerFunc(s.openListList)))
+	mux.Handle("GET /api/libraries", s.auth(http.HandlerFunc(s.libraries)))
+	mux.Handle("POST /api/scan", s.auth(http.HandlerFunc(s.startScan)))
+	mux.Handle("GET /api/scan", s.auth(http.HandlerFunc(s.scanStatus)))
+	mux.Handle("GET /api/image/{id}", s.auth(http.HandlerFunc(s.image)))
+	mux.Handle("GET /debug", s.auth(http.HandlerFunc(s.debugPage)))
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "没有这个接口："+r.Method+" "+r.URL.Path)
 	})
@@ -103,6 +112,10 @@ func (s *Server) auth(next http.Handler) http.Handler {
 	want := []byte("Bearer " + s.Token)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		got := []byte(r.Header.Get("Authorization"))
+		// <img> tags and the debug page cannot send headers.
+		if q := r.URL.Query().Get("token"); len(got) == 0 && q != "" {
+			got = []byte("Bearer " + q)
+		}
 		if s.Token == "" || subtle.ConstantTimeCompare(got, want) != 1 {
 			writeError(w, http.StatusUnauthorized, "unauthorized", "访问令牌不对。在 App 设置里重新填写服务器令牌。")
 			return

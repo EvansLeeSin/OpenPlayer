@@ -32,6 +32,9 @@ pushes `ghcr.io/evansleesin/openplayer:vX.Y.Z` (amd64 + arm64).
 | `OPENPLAYER_DATA_DIR` | data dir (default `./data`, `/data` in Docker) |
 | `OPENPLAYER_API_TOKEN` | app access token (default: generated into `<data>/api_token`) |
 | `OPENPLAYER_ARTWORK_PROXY` | HTTP proxy for remote artwork |
+| `TMDB_API_KEY` | TMDB v3 key: fill missing posters/backdrops/logos by id or title + year (never for private libraries) |
+| `OPENPLAYER_SCAN_AT` | daily scan time `HH:MM` or `off` (default `04:00`) |
+| `OPENPLAYER_LIBRARIES` | `name=/root1,/root2;私密:name=/root` (or `libraries:` in config.yaml, see deploy/config.example.yaml) |
 
 ## API (M1)
 
@@ -39,6 +42,16 @@ pushes `ghcr.io/evansleesin/openplayer:vX.Y.Z` (amd64 + arm64).
 |---|---|---|---|
 | GET | `/api/health` | no | status, version, schema, OpenList reachability |
 | GET | `/api/openlist/list?path=` | Bearer | list an OpenList folder |
+| GET | `/api/libraries` | Bearer | libraries with item counts |
+| POST | `/api/scan` | Bearer | start a scan (`{"libraryId":0}` = all); 409 while running |
+| GET | `/api/scan` | Bearer | scan status, last job, artwork progress |
+| GET | `/api/image/{id}?w=` | Bearer | cached artwork, resized to 160/320/480/640/960/1280/1920 |
+| GET | `/debug` | Bearer or `?token=` | server-rendered poster wall to check scan results |
+
+## Scanning (M3)
+
+- `internal/scan`: walks each library root, reuses NFO bytes from `nfo_cache` when size and mtime are unchanged, recognises items (`internal/detect`) and upserts them. Play sources are matched by version label so ids and playback progress survive rescans. Items missing from a complete listing are marked `missing` and deleted after 3 scans; an incomplete listing (OpenList error) never marks anything missing.
+- `internal/artwork`: per item, tries artwork candidates in order (local files, NFO URLs), then TMDB (ids, or title + year outside private libraries), then an ffmpeg frame at 10% of the first video. Images are normalised (max 2048 px; covers cropped to the front for `crop=right`), cached under `<data>/cache/artwork` with dominant colour and blurhash, and resized on request. Season posters, episode thumbs, cast photos and extra fanart are fetched lazily on first request.
 
 ## Commands
 
@@ -47,6 +60,7 @@ pushes `ghcr.io/evansleesin/openplayer:vX.Y.Z` (amd64 + arm64).
 | `openplayer serve` | run the server (default) |
 | `openplayer token [-rotate]` | print / regenerate the app access token |
 | `openplayer ls <path>` | list an OpenList folder (connection check) |
+| `openplayer scan` | scan all libraries and prepare artwork, then exit |
 | `openplayer detect [-json] <path>` | dry run: show which movies, shows, versions, parts, subtitles, artwork and collections would be recognised under a folder; writes nothing |
 
 ## Recognition rules (M2)

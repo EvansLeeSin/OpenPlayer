@@ -42,6 +42,36 @@ func TestLoadFileEnvAndToken(t *testing.T) {
 	}
 }
 
+func TestLibraries(t *testing.T) {
+	dir := t.TempDir()
+	yaml := "openlist:\n  url: http://x\n  token: t\nlibraries:\n  - name: 电影\n    roots: [/m]\n  - name: 私密\n    roots: [/a, /b]\n    private: true\n    card_shape: landscape\n    unscraped: false\n"
+	if err := os.WriteFile(filepath.Join(dir, "config.yaml"), []byte(yaml), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c, err := Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if len(c.Libraries) != 2 || !c.Libraries[1].Private || c.Libraries[1].ShowUnscraped() || !c.Libraries[0].ShowUnscraped() || len(c.Libraries[1].Roots) != 2 {
+		t.Fatalf("libraries = %+v", c.Libraries)
+	}
+	if c.ScanAt != "04:00" {
+		t.Errorf("scan_at default = %q", c.ScanAt)
+	}
+	t.Setenv("OPENPLAYER_LIBRARIES", "电影=/影视/电影;私密:编号=/x,/y")
+	c, _ = Load(dir)
+	if len(c.Libraries) != 2 || c.Libraries[1].Name != "编号" || !c.Libraries[1].Private || len(c.Libraries[1].Roots) != 2 {
+		t.Fatalf("env libraries = %+v", c.Libraries)
+	}
+	c.Libraries[0].CardShape = "round"
+	if err := c.Validate(); err == nil {
+		t.Error("bad card_shape accepted")
+	}
+}
+
 func TestValidateMissing(t *testing.T) {
 	c, err := Load(t.TempDir())
 	if err != nil {

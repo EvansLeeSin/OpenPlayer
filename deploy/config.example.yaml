@@ -1,0 +1,26 @@
+# OpenPlayer 服务端配置。复制到 ./data/config.yaml 后按需修改。
+# OpenList 地址、账号、TMDB 密钥等也可以写在 docker-compose.yml 的环境变量里（环境变量优先）。
+
+# 片库：每个片库是 App 里的一面海报墙，可以包含多个 OpenList 目录。
+libraries:
+  - name: 电影
+    roots: [/媒体/电影]
+  - name: 剧集
+    roots: [/媒体/电视剧]
+  - name: 私密
+    roots: [/媒体/私密]
+    # 私密片库：App 解锁前不显示，不会拿片名去 TMDB 搜索
+    private: true
+    # 卡片形状：portrait（竖版海报，默认）、landscape（横版封面）、auto（按图片宽高）
+    card_shape: landscape
+    # 是否显示没有 NFO 的视频（默认 true）
+    # unscraped: true
+
+# 每天自动扫描的时间（本地时间，配合 TZ 环境变量），off 表示关闭
+scan_at: "04:00"
+
+# 从 TMDB 补海报（按 NFO 里的 TMDB/IMDb 编号，或按片名 + 年份搜索）
+# tmdb_api_key: ""
+
+# 下载网络图片时使用的代理（可选）
+# artwork_proxy: http://192.168.1.2:7890

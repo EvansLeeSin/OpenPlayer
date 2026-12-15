@@ -6,6 +6,7 @@ import (
 	"path"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/EvansLeeSin/OpenPlayer/server/internal/naming"
 	"github.com/EvansLeeSin/OpenPlayer/server/internal/nfo"
@@ -32,6 +33,7 @@ type Subtitle struct {
 type Part struct {
 	Path      string     `json:"path"`
 	Size      int64      `json:"size"`
+	Modified  time.Time  `json:"modified"`
 	Subtitles []Subtitle `json:"subtitles,omitempty"`
 }
 
@@ -197,6 +199,9 @@ func (dt *detector) versions(d *Dir, g naming.Group, names []string) []Version {
 		ver := Version{Label: v.Label}
 		for _, p := range v.Parts {
 			part := Part{Path: d.join(p.File.Name), Size: p.File.Size}
+			if f, ok := d.file(p.File.Name); ok {
+				part.Modified = f.Modified
+			}
 			for _, s := range naming.MatchSubtitles(p.File.Name, names) {
 				part.Subtitles = append(part.Subtitles, Subtitle{
 					Path: d.join(s.Name), Lang: s.Lang, Label: s.Label, Format: s.Format, Forced: s.Forced,

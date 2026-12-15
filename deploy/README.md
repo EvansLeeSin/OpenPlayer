@@ -11,18 +11,25 @@
 ## 步骤
 1. 在 NAS 上建一个目录，例如 `/volume1/docker/openplayer`，把本目录的 `docker-compose.yml` 放进去。
 2. 编辑 `docker-compose.yml`：把 `OPENLIST_URL`、`OPENLIST_PUBLIC_URL` 改成你的 OpenList 地址，填上 OpenList 账号和密码。
-3. 在该目录执行 `docker compose up -d`（或在 NAS 的 Compose 界面里创建项目）。
-4. 查看日志 `docker logs openplayer`，第一次启动会打印 App 连接用的访问令牌。之后也可以用 `docker exec openplayer openplayer token` 查看。
+3. 在该目录下建 `data` 文件夹，把 `config.example.yaml` 复制成 `data/config.yaml`，在 `libraries` 里写上你的片库和 OpenList 目录。
+4. 在该目录执行 `docker compose up -d`（或在 NAS 的 Compose 界面里创建项目）。第一次启动会自动扫描片库，之后每天 04:00 扫描一次。
+5. 查看日志 `docker logs openplayer`，第一次启动会打印 App 连接用的访问令牌。之后也可以用 `docker exec openplayer openplayer token` 查看。
 
 ## 检查是否正常
 - 浏览器打开 `http://<NAS 地址>:8095/api/health`，看到 `"status":"ok"` 和 `"openlist":{"ok":true}` 就说明服务端已经连上 OpenList。
 - `docker exec openplayer openplayer ls /` 会列出 OpenList 根目录。
 
+## 查看扫描结果
+浏览器打开 `http://<NAS 地址>:8095/debug?token=<访问令牌>`，能看到每个片库的海报墙（App 完成前的检查页面）。
+手动重新扫描：`docker exec openplayer openplayer scan`，或者调用 `POST /api/scan`。
+
+没有图片的视频会用 ffmpeg 从视频 10% 的位置抽一帧当海报。第一次扫描后要处理几百个视频，可能需要十几分钟，这期间海报会陆续出现。
+
 ## 数据
 `./data` 目录里是数据库、海报缓存和访问令牌（`api_token`），升级或重建容器时保留它即可。
 
 ## 升级
-把 `docker-compose.yml` 里的镜像版本号改成新版本，执行 `docker compose pull && docker compose up -d`。
+把 `docker-compose.yml` 里的镜像版本号改成新版本，执行 `docker compose pull && docker compose up -d`。修改 `data/config.yaml` 后重启容器生效。
 
 ## 不用 Docker
 从 Release `server-vX.Y.Z` 下载 `openplayer-linux-arm64`，设置同样的环境变量后运行 `./openplayer -data ./data serve`。抽帧生成海报需要系统里有 `ffmpeg`。

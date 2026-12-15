@@ -17,7 +17,6 @@ import (
 	"github.com/EvansLeeSin/OpenPlayer/server/internal/api"
 	"github.com/EvansLeeSin/OpenPlayer/server/internal/config"
 	"github.com/EvansLeeSin/OpenPlayer/server/internal/source/openlist"
-	"github.com/EvansLeeSin/OpenPlayer/server/internal/store"
 )
 
 var version = "dev"
@@ -29,6 +28,7 @@ const usage = `用法: openplayer [-data 目录] <命令>
   token            显示 App 连接用的访问令牌
   token -rotate    生成新令牌（旧令牌立即失效）
   ls [路径]        列出 OpenList 目录，用来检查连接
+  scan             扫描所有片库并准备海报（服务运行时也可以在 App 里触发）
   detect [-json] <路径>
                    只读识别：列出该目录下会被识别成哪些电影、剧集和合集（不写数据库）
   version          显示版本
@@ -60,6 +60,8 @@ func main() {
 		err = ls(*dataDir, args)
 	case "detect":
 		err = detectCmd(*dataDir, args)
+	case "scan":
+		err = scanCmd(*dataDir, log)
 	case "version":
 		fmt.Println(version)
 	default:
@@ -103,26 +105,35 @@ func serve(dataDir string, log *slog.Logger) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	st, err := store.Open(ctx, cfg.DataDir)
-	if err != nil {
-		return fmt.Errorf("database: %w", err)
-	}
-	defer st.Close()
-	ol, err := newOpenList(cfg)
+	a, err := openApp(ctx, cfg, log)
 	if err != nil {
 		return err
 	}
+	defer a.Close()
+	if len(a.roots) == 0 {
+		log.Warn("还没有配置片库：在 config.yaml 的 libraries 或环境变量 OPENPLAYER_LIBRARIES 里添加")
+	}
+	if a.art.FFmpeg == "" {
+		log.Warn("没有找到 ffmpeg，没有图片的视频不会生成抽帧海报")
+	}
+	if a.art.TMDB == nil {
+		log.Info("没有设置 TMDB_API_KEY，不会从 TMDB 补图")
+	}
+	go a.art.Run(ctx, 3)
+	go a.schedule(ctx, log)
 
 	srv := &http.Server{
 		Addr: cfg.Listen,
 		Handler: (&api.Server{
-			Version: version, Token: cfg.APIToken, Store: st, OpenList: ol, Log: log,
+			Version: version, Token: cfg.APIToken, Store: a.store, OpenList: a.ol, Log: log,
+			Scanner: a.scanner, Artwork: a.art,
 		}).Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	errc := make(chan error, 1)
 	go func() { errc <- srv.ListenAndServe() }()
-	log.Info("OpenPlayer 已启动", "version", version, "listen", cfg.Listen, "data", cfg.DataDir, "openlist", cfg.OpenList.URL)
+	log.Info("OpenPlayer 已启动", "version", version, "listen", cfg.Listen, "data", cfg.DataDir,
+		"openlist", cfg.OpenList.URL, "libraries", len(cfg.Libraries), "ffmpeg", a.art.FFmpeg != "", "tmdb", a.art.TMDB != nil)
 
 	select {
 	case err := <-errc:
@@ -135,6 +146,46 @@ func serve(dataDir string, log *slog.Logger) error {
 		defer cancel()
 		return srv.Shutdown(shutdown)
 	}
+	return nil
+}
+
+// scanCmd scans once and prepares artwork, printing progress.
+func scanCmd(dataDir string, log *slog.Logger) error {
+	cfg, err := loadConfig(dataDir)
+	if err != nil {
+		return err
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	a, err := openApp(ctx, cfg, log)
+	if err != nil {
+		return err
+	}
+	defer a.Close()
+	if len(a.roots) == 0 {
+		return fmt.Errorf("还没有配置片库")
+	}
+	st, err := a.scanner.Run(ctx, 0)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("扫描完成：%d 个条目（新增 %d，更新 %d，消失 %d，删除 %d），%d 集，读取 NFO %d 个\n",
+		st.Items, st.New, st.Updated, st.Missing, st.Deleted, st.Episodes, st.NFORead)
+	for _, e := range st.Errors {
+		fmt.Println("  错误:", e)
+	}
+	start := time.Now()
+	for {
+		left := pendingArtwork(ctx, a.store.DB)
+		if left == 0 || ctx.Err() != nil {
+			break
+		}
+		fmt.Printf("准备海报：还剩 %d 个条目…\n", left)
+		if a.art.RunOnce(ctx, 4) == 0 {
+			break
+		}
+	}
+	fmt.Printf("海报处理完成，用时 %s\n", time.Since(start).Round(time.Second))
 	return nil
 }
 
