@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -48,7 +49,12 @@ func openApp(ctx context.Context, cfg *config.Config, log *slog.Logger) (*app, e
 		st.Close()
 		return nil, err
 	}
-	hc := &http.Client{Timeout: 45 * time.Second, Transport: proxyTransport(cfg.ArtworkProxy)}
+	tr, err := proxyTransport(cfg.ArtworkProxy)
+	if err != nil {
+		st.Close()
+		return nil, err
+	}
+	hc := &http.Client{Timeout: 45 * time.Second, Transport: tr}
 	a := &app{cfg: cfg, store: st, ol: ol, roots: roots}
 	a.art = &artwork.Service{
 		DB: st.DB, Dir: filepath.Join(cfg.DataDir, "cache", "artwork"), Source: ol, HTTP: hc,
@@ -66,14 +72,20 @@ func openApp(ctx context.Context, cfg *config.Config, log *slog.Logger) (*app, e
 
 func (a *app) Close() { a.store.Close() }
 
-func proxyTransport(proxy string) *http.Transport {
+// proxyTransport routes remote artwork and TMDB requests through proxy
+// (http://, https:// or socks5://host:port). Without one, the standard
+// HTTP(S)_PROXY environment variables apply.
+func proxyTransport(proxy string) (*http.Transport, error) {
 	t := http.DefaultTransport.(*http.Transport).Clone()
-	if proxy != "" {
-		if u, err := url.Parse(proxy); err == nil {
-			t.Proxy = http.ProxyURL(u)
-		}
+	if proxy == "" {
+		return t, nil
 	}
-	return t
+	u, err := url.Parse(proxy)
+	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https" && u.Scheme != "socks5" && u.Scheme != "socks5h") {
+		return nil, fmt.Errorf("补图代理地址 %q 不对，应该像 http://192.168.1.2:7890 或 socks5://192.168.1.2:7891", proxy)
+	}
+	t.Proxy = http.ProxyURL(u)
+	return t, nil
 }
 
 // schedule runs the first scan when the library has never been scanned,

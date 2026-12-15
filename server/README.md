@@ -31,7 +31,7 @@ pushes `ghcr.io/evansleesin/openplayer:vX.Y.Z` (amd64 + arm64).
 | `OPENPLAYER_LISTEN` | listen address (default `:8095`) |
 | `OPENPLAYER_DATA_DIR` | data dir (default `./data`, `/data` in Docker) |
 | `OPENPLAYER_API_TOKEN` | static token for scripts (default: generated into `<data>/api_token`); the app logs in instead |
-| `OPENPLAYER_ARTWORK_PROXY` | HTTP proxy for remote artwork |
+| `OPENPLAYER_ARTWORK_PROXY` | proxy for TMDB and remote artwork only (`http://`, `https://`, `socks5://`); invalid values stop startup. Without it, `HTTPS_PROXY`/`HTTP_PROXY` apply |
 | `TMDB_API_KEY` | TMDB v3 key: fill missing posters/backdrops/logos by id or title + year (never for private libraries) |
 | `OPENPLAYER_SCAN_AT` | daily scan time `HH:MM` or `off` (default `04:00`) |
 | `OPENPLAYER_LIBRARIES` | `name=/root1,/root2;私密:name=/root` (or `libraries:` in config.yaml, see deploy/config.example.yaml) |

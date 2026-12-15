@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"syscall"
@@ -133,7 +134,7 @@ func serve(dataDir string, log *slog.Logger) error {
 	errc := make(chan error, 1)
 	go func() { errc <- srv.ListenAndServe() }()
 	log.Info("OpenPlayer 已启动", "version", version, "listen", cfg.Listen, "data", cfg.DataDir,
-		"openlist", cfg.OpenList.URL, "libraries", len(cfg.Libraries), "ffmpeg", a.art.FFmpeg != "", "tmdb", a.art.TMDB != nil)
+		"openlist", cfg.OpenList.URL, "libraries", len(cfg.Libraries), "ffmpeg", a.art.FFmpeg != "", "tmdb", a.art.TMDB != nil, "artwork_proxy", redactProxy(cfg.ArtworkProxy))
 
 	select {
 	case err := <-errc:
@@ -235,4 +236,16 @@ func ls(dataDir string, args []string) error {
 	}
 	fmt.Fprintf(os.Stderr, "%d 项\n", len(entries))
 	return nil
+}
+
+// redactProxy hides proxy credentials in logs.
+func redactProxy(p string) string {
+	u, err := url.Parse(p)
+	if err != nil || p == "" {
+		return p
+	}
+	if u.User != nil {
+		u.User = url.User("***")
+	}
+	return u.String()
 }

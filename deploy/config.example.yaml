@@ -22,5 +22,5 @@ scan_at: "04:00"
 # 从 TMDB 补海报（按 NFO 里的 TMDB/IMDb 编号，或按片名 + 年份搜索）
 # tmdb_api_key: ""
 
-# 下载网络图片时使用的代理（可选）
+# 访问 TMDB 和下载网络图片时使用的代理（可选，http:// 或 socks5://）
 # artwork_proxy: http://192.168.1.2:7890

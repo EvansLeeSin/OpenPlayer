@@ -1,7 +1,7 @@
 # OpenPlayer 服务端。用法见 deploy/README.md。
 services:
   openplayer:
-    image: ghcr.io/evansleesin/openplayer:v0.3.1
+    image: ghcr.io/evansleesin/openplayer:v0.3.2
     container_name: openplayer
     restart: unless-stopped
     ports:
@@ -16,7 +16,9 @@ services:
       OPENLIST_PASSWORD: your-openlist-password
       # TMDB API 密钥（可选），用来补齐没有海报的电影和剧集
       # TMDB_API_KEY: ""
-      # 联网补图用的代理（可选），例如 http://192.168.1.2:7890
+      # 访问 TMDB 和下载网络图片用的代理（可选），只影响补图，不影响 OpenList。
+      # 支持 http:// 和 socks5://；容器里的 127.0.0.1 指容器自己，要写 NAS 的局域网地址，
+      # mihomo 需要打开 allow-lan。例如 http://192.168.1.20:7890
       # OPENPLAYER_ARTWORK_PROXY: ""
     volumes:
       # 数据库、海报缓存、访问令牌和 config.yaml（片库设置）都在这里
