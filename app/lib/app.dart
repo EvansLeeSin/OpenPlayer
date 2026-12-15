@@ -124,13 +124,14 @@ class AppFrame extends StatelessWidget {
       navigatorKey: navigatorKey ?? rootNavigator,
       home: home,
     );
+    // Same tree shape before and after login: swapping the parent of
+    // MaterialApp would rebuild it with the same navigator GlobalKey.
     final s = scope;
-    if (s == null) return app;
     return AppScope(
-      api: s.api,
-      session: s.session,
-      privateLock: s.lock,
-      settings: s.settings,
+      api: s?.api,
+      session: s?.session,
+      privateLock: s?.lock,
+      settings: s?.settings,
       child: app,
     );
   }

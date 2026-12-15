@@ -546,9 +546,14 @@ void main() {
     api = FakeApi(session);
     lock = FakeLock(api);
     OpImage.debugProvider = null;
+    final nav = GlobalKey<NavigatorState>();
+    // Logged out first, then logged in: the frame must survive the switch.
+    await tester.pumpWidget(
+      AppFrame(navigatorKey: nav, home: const Scaffold()),
+    );
     await tester.pumpWidget(
       AppFrame(
-        navigatorKey: GlobalKey<NavigatorState>(),
+        navigatorKey: nav,
         scope: (api: api, session: session, lock: lock, settings: settings),
         home: const WallPage.library(id: 1, title: '电影'),
       ),
