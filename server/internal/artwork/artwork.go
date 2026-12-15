@@ -22,6 +22,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"time"
@@ -52,14 +53,37 @@ type Service struct {
 	FFmpeg string       // ffmpeg binary, "" = no frame grabs
 	Log    *slog.Logger
 
-	flight   singleflight.Group
-	wakeOnce sync.Once
-	wake     chan struct{}
+	flight singleflight.Group
+	once   sync.Once
+	wake   chan struct{}
+	// Memory is the scarce resource on a small NAS. Full-size image decodes
+	// (a 22 MP progressive JPEG needs ~330 MB in Go) and ffmpeg frame grabs
+	// (~280 MB for 4K HEVC) share one slot, so they never overlap; poster
+	// wall resizes of the ≤2048 px originals run two at a time.
+	heavy, variants chan struct{}
+}
+
+func (s *Service) init() {
+	s.once.Do(func() {
+		s.wake = make(chan struct{}, 1)
+		s.heavy = make(chan struct{}, 1)
+		s.variants = make(chan struct{}, 2)
+	})
 }
 
 func (s *Service) wakeCh() chan struct{} {
-	s.wakeOnce.Do(func() { s.wake = make(chan struct{}, 1) })
+	s.init()
 	return s.wake
+}
+
+// acquire takes a slot of sem, or fails when ctx ends.
+func acquire(ctx context.Context, sem chan struct{}) (func(), error) {
+	select {
+	case sem <- struct{}{}:
+		return func() { <-sem }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 }
 
 // Record is one artwork row.
@@ -80,7 +104,12 @@ type Record struct {
 	Updated  string
 }
 
-const maxOrigin = 2048 // longest side of the cached original
+const (
+	maxOrigin = 2048     // longest side of the cached original
+	maxBytes  = 25 << 20 // largest image download
+	maxPixels = 50e6     // refuse to decode anything bigger (~7000×7000)
+	bigPixels = 8e6      // after decoding more than this, return memory to the OS
+)
 
 var ErrNotFound = errors.New("artwork not found")
 
@@ -157,9 +186,10 @@ func (s *Service) origPath(r *Record) string {
 func (s *Service) fetch(ctx context.Context, r *Record) (*Record, error) {
 	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
+	s.init()
 	data, err := s.originBytes(ctx, r)
 	if err == nil {
-		err = s.process(r, data)
+		err = s.process(ctx, r, data)
 	}
 	if err != nil {
 		s.DB.Exec("UPDATE artwork SET status='failed', attempts=attempts+1, error=?, updated_at=? WHERE id=?", trimErr(err), now(), r.ID)
@@ -190,7 +220,7 @@ func (s *Service) originBytes(ctx context.Context, r *Record) ([]byte, error) {
 			return nil, err
 		}
 		defer rc.Close()
-		return readLimit(rc, 40<<20)
+		return readLimit(rc, maxBytes)
 	case "remote":
 		return s.download(ctx, r.Locator)
 	case "frame":
@@ -241,12 +271,29 @@ func (s *Service) download(ctx context.Context, raw string) ([]byte, error) {
 	if res.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("download %s: http %d", u.Host, res.StatusCode)
 	}
-	return readLimit(res.Body, 40<<20)
+	return readLimit(res.Body, maxBytes)
 }
 
 // process decodes, crops, downsizes and writes the cached original.
-func (s *Service) process(r *Record, data []byte) error {
+func (s *Service) process(ctx context.Context, r *Record, data []byte) error {
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil {
+		return fmt.Errorf("decode image: %w", err)
+	}
+	pixels := float64(cfg.Width) * float64(cfg.Height)
+	if pixels > maxPixels {
+		return fmt.Errorf("image too large: %d×%d", cfg.Width, cfg.Height)
+	}
+	release, err := acquire(ctx, s.heavy)
+	if err != nil {
+		return err
+	}
+	defer release()
+	if pixels > bigPixels {
+		defer debug.FreeOSMemory()
+	}
 	img, _, err := image.Decode(bytes.NewReader(data))
+	data = nil
 	if err != nil {
 		return fmt.Errorf("decode image: %w", err)
 	}
@@ -274,6 +321,7 @@ func (s *Service) process(r *Record, data []byte) error {
 
 // cropRight takes the front cover from a landscape package scan
 // (back | spine | front): the right part with a ~0.7 aspect ratio.
+// Decoded images support SubImage, which crops without copying.
 func cropRight(img image.Image) image.Image {
 	b := img.Bounds()
 	w := int(float64(b.Dy()) * 0.704)
@@ -281,6 +329,11 @@ func cropRight(img image.Image) image.Image {
 		return img
 	}
 	rect := image.Rect(b.Max.X-w, b.Min.Y, b.Max.X, b.Max.Y)
+	if si, ok := img.(interface {
+		SubImage(image.Rectangle) image.Image
+	}); ok {
+		return si.SubImage(rect)
+	}
 	dst := image.NewRGBA(image.Rect(0, 0, w, b.Dy()))
 	draw.Draw(dst, dst.Bounds(), img, rect.Min, draw.Src)
 	return dst

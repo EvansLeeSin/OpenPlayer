@@ -120,7 +120,7 @@ func serve(dataDir string, log *slog.Logger) error {
 	if a.art.TMDB == nil {
 		log.Info("没有设置 TMDB_API_KEY，不会从 TMDB 补图")
 	}
-	go a.art.Run(ctx, 3)
+	go a.art.Run(ctx, 2)
 	go a.schedule(ctx, log)
 
 	srv := &http.Server{
@@ -182,7 +182,7 @@ func scanCmd(dataDir string, log *slog.Logger) error {
 			break
 		}
 		fmt.Printf("准备海报：还剩 %d 个条目…\n", left)
-		if a.art.RunOnce(ctx, 4) == 0 {
+		if a.art.RunOnce(ctx, 2) == 0 {
 			break
 		}
 	}

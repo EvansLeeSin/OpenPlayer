@@ -1,9 +1,12 @@
 # OpenPlayer 服务端。用法见 deploy/README.md。
 services:
   openplayer:
-    image: ghcr.io/evansleesin/openplayer:v0.3.2
+    image: ghcr.io/evansleesin/openplayer:v0.3.3
     container_name: openplayer
     restart: unless-stopped
+    # 内存上限：平时占用几十 MB，处理大图或抽帧时短暂升到 300～450 MB。
+    # 这个上限防止异常情况拖垮 NAS，2G 内存的 NAS 保持 1g 即可。
+    mem_limit: 1g
     ports:
       - "8095:8095"
     environment:

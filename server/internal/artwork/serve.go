@@ -1,6 +1,7 @@
 package artwork
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"image"
@@ -37,7 +38,7 @@ func (s *Service) Serve(w http.ResponseWriter, r *http.Request, id int64) {
 		return
 	}
 	width, _ := strconv.Atoi(r.URL.Query().Get("w"))
-	path, err := s.variant(rec, snap(width))
+	path, err := s.variant(r.Context(), rec, snap(width))
 	if err != nil {
 		s.Log.Warn("image variant", "id", id, "err", err)
 		http.Error(w, "image unavailable", http.StatusInternalServerError)
@@ -58,7 +59,7 @@ func (s *Service) Serve(w http.ResponseWriter, r *http.Request, id int64) {
 	http.ServeFile(w, r, path)
 }
 
-func (s *Service) variant(rec *Record, width int) (string, error) {
+func (s *Service) variant(ctx context.Context, rec *Record, width int) (string, error) {
 	orig := s.origPath(rec)
 	if width == 0 || width >= rec.Width {
 		return orig, nil
@@ -69,6 +70,12 @@ func (s *Service) variant(rec *Record, width int) (string, error) {
 		return p, nil
 	}
 	_, err, _ := s.flight.Do("variant:"+p, func() (any, error) {
+		s.init()
+		release, err := acquire(ctx, s.variants)
+		if err != nil {
+			return nil, err
+		}
+		defer release()
 		f, err := os.Open(orig)
 		if err != nil {
 			return nil, err

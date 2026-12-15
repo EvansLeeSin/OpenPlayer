@@ -53,6 +53,10 @@ pushes `ghcr.io/evansleesin/openplayer:vX.Y.Z` (amd64 + arm64).
 
 Auth: the app logs in with the OpenList account configured on the server (`OPENLIST_USERNAME`/`OPENLIST_PASSWORD`). The password is compared locally, so wrong guesses never trigger OpenList's own sign-in lockout; with only `OPENLIST_TOKEN` configured, the server asks OpenList. Sessions are stored as SHA-256 hashes. Every authenticated route also accepts the static API token.
 
+## Memory (small NAS)
+
+Built for a 2 GB NAS: idle ~30 MB, a rescan ~35 MB. Peaks come from artwork: full-size image decodes and ffmpeg frame grabs share a single slot (a 22 MP progressive JPEG needs ~330 MB while decoding, a 4K HEVC grab ~280 MB with `-threads 1 -skip_frame nokey`), poster-wall resizes run two at a time, the worker uses 2 goroutines, ffmpeg/ffprobe run under `nice -n 10`, and images over 50 MP or 25 MB are refused. The Go heap target defaults to 256 MiB (override with `GOMEMLIMIT`). Measured on the real library (first scan with all artwork): peak 1.86 GB before → 0.45 GB after, same duration.
+
 ## Scanning (M3)
 
 - `internal/scan`: walks each library root, reuses NFO bytes from `nfo_cache` when size and mtime are unchanged, recognises items (`internal/detect`) and upserts them. Play sources are matched by version label so ids and playback progress survive rescans. Items missing from a complete listing are marked `missing` and deleted after 3 scans; an incomplete listing (OpenList error) never marks anything missing.

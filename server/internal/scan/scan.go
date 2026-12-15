@@ -167,7 +167,7 @@ func (s *Scanner) run(ctx context.Context, libraryID int64) (st *Stats, err erro
 }
 
 func (s *Scanner) scanRoot(ctx context.Context, root library.Root, st *Stats) error {
-	tree, err := detect.Walk(ctx, detect.ListFunc(s.List), root.Path, 6)
+	tree, err := detect.Walk(ctx, detect.ListFunc(s.List), root.Path, 4)
 	if err != nil {
 		return err
 	}
@@ -328,7 +328,7 @@ func (s *Scanner) nfoLoader(ctx context.Context, tree *detect.Dir, root library.
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	ch := make(chan ref)
-	for i := 0; i < 6; i++ {
+	for i := 0; i < 4; i++ {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()

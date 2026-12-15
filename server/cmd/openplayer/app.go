@@ -7,7 +7,9 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"os"
 	"path/filepath"
+	"runtime/debug"
 	"time"
 
 	"github.com/EvansLeeSin/OpenPlayer/server/internal/artwork"
@@ -29,7 +31,19 @@ type app struct {
 	scanner *scan.Scanner
 }
 
+// defaultMemoryLimit is the Go heap target when GOMEMLIMIT is not set.
+// Normal use stays far below it; it makes the garbage collector work
+// harder (instead of growing) while large images are being decoded.
+const defaultMemoryLimit = 256 << 20
+
+func setMemoryLimit() {
+	if os.Getenv("GOMEMLIMIT") == "" {
+		debug.SetMemoryLimit(defaultMemoryLimit)
+	}
+}
+
 func openApp(ctx context.Context, cfg *config.Config, log *slog.Logger) (*app, error) {
+	setMemoryLimit()
 	st, err := store.Open(ctx, cfg.DataDir)
 	if err != nil {
 		return nil, err
