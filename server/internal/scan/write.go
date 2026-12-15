@@ -68,6 +68,11 @@ func (w *writer) collection(c *detect.Collection) (any, error) {
 	if c == nil {
 		return nil, nil
 	}
+	// Loose videos directly in a library root are that library's own
+	// items, not a "release pack" named after the root folder.
+	if c.Kind == "pack" && strings.TrimSuffix(c.Dir, "/") == strings.TrimSuffix(w.root.Path, "/") {
+		return nil, nil
+	}
 	var id int64
 	err := w.tx.QueryRowContext(w.ctx, "SELECT id FROM collection WHERE library_id=? AND kind=? AND name=? AND COALESCE(dir_path,'')=?",
 		w.root.LibraryID, c.Kind, c.Name, c.Dir).Scan(&id)

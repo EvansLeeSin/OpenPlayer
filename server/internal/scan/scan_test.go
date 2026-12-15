@@ -92,6 +92,8 @@ func TestScanAndRescan(t *testing.T) {
 		"/影视/电影/Two (2016)/Two (2016) - 1080p.mkv":      "v",
 		"/影视/电影/Pack/Site.23.04.20.Alice.XXX.1080p.mp4": "v",
 		"/影视/电影/Pack/Site.23.05.18.Bob.XXX.1080p.mp4":   "v",
+		"/影视/电影/Loose.One.2020.mp4":                     "v",
+		"/影视/电影/Loose.Two.2021.mp4":                     "v",
 		"/影视/电视/Show (2022)/tvshow.nfo":                 `<tvshow><title>剧集</title></tvshow>`,
 		"/影视/电视/Show (2022)/Season 1/Show - S01E01.mkv": "v",
 		"/影视/电视/Show (2022)/Season 1/Show - S01E02.mkv": "v",
@@ -102,10 +104,13 @@ func TestScanAndRescan(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if stats.Items != 5 || stats.New != 5 || stats.Episodes != 2 || len(stats.Errors) != 0 {
+	if n := count(t, st, "SELECT COUNT(*) FROM media_item WHERE ext_key LIKE '%Loose%' AND collection_id IS NULL"); n != 2 {
+		t.Errorf("loose root videos in a pack: %d without collection", n)
+	}
+	if stats.Items != 7 || stats.New != 7 || stats.Episodes != 2 || len(stats.Errors) != 0 {
 		t.Fatalf("stats = %+v", stats)
 	}
-	if n := count(t, st, "SELECT COUNT(*) FROM media_item WHERE library_id=(SELECT id FROM library WHERE name='电影')"); n != 4 {
+	if n := count(t, st, "SELECT COUNT(*) FROM media_item WHERE library_id=(SELECT id FROM library WHERE name='电影')"); n != 6 {
 		t.Errorf("movies = %d", n)
 	}
 	var title, py, search, art string

@@ -80,7 +80,21 @@ class _PlayerPageState extends State<PlayerPage> {
       s.cancel();
     }
     _engine?.dispose();
-    SystemChrome.setPreferredOrientations(const []);
+    // Phones return to portrait even when lying flat (auto-rotate would
+    // otherwise keep landscape until the device is moved); tablets are free.
+    final view = WidgetsBinding.instance.platformDispatcher.views.first;
+    final shortest = view.physicalSize.shortestSide / view.devicePixelRatio;
+    if (shortest < 600) {
+      SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp])
+          .then((_) {
+            Future<void>.delayed(
+              const Duration(seconds: 1),
+              () => SystemChrome.setPreferredOrientations(const []),
+            );
+          });
+    } else {
+      SystemChrome.setPreferredOrientations(const []);
+    }
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     super.dispose();
   }

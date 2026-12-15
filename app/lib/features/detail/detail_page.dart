@@ -134,6 +134,13 @@ class _DetailPageState extends State<DetailPage> {
             ..._body(context, d, padding: 16),
           ],
         ),
+        Positioned(
+          left: 0,
+          right: 0,
+          top: 0,
+          height: MediaQuery.paddingOf(context).top,
+          child: const ColoredBox(color: Color(0x99000000)),
+        ),
         _backButton(context),
       ],
     );

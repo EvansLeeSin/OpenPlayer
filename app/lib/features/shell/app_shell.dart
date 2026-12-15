@@ -34,7 +34,12 @@ class _AppShellState extends State<AppShell> {
 
   void _select(int i) {
     setState(() => _tab = i);
-    if (i == 2) _searchFocus.requestFocus();
+    // The field is offstage until this frame is built.
+    if (i == 2) {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _searchFocus.requestFocus(),
+      );
+    }
   }
 
   @override
@@ -45,7 +50,26 @@ class _AppShellState extends State<AppShell> {
       SearchPage(focusNode: _searchFocus),
       SettingsPage(onSignOut: widget.onSignOut),
     ];
-    final body = IndexedStack(index: _tab, children: pages);
+    // Content scrolls under a translucent status bar strip.
+    final top = MediaQuery.paddingOf(context).top;
+    final body = PopScope(
+      canPop: _tab == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _select(0);
+      },
+      child: Stack(
+        children: [
+          IndexedStack(index: _tab, children: pages),
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 0,
+            height: top,
+            child: const ColoredBox(color: Color(0xE6000000)),
+          ),
+        ],
+      ),
+    );
     final wide = MediaQuery.sizeOf(context).width >= 840;
     if (wide) {
       return Scaffold(

@@ -502,7 +502,17 @@ class ItemDetail {
     poster: Img.fromJson(j['poster']),
     fanart: Img.fromJson(j['fanart']),
     logo: Img.fromJson(j['logo']),
-    people: _list(j['people'], PersonInfo.fromJson),
+    // Cast first; directors are also listed in the facts below.
+    people: [
+      ..._list(
+        j['people'],
+        PersonInfo.fromJson,
+      ).where((p) => p.role != 'director'),
+      ..._list(
+        j['people'],
+        PersonInfo.fromJson,
+      ).where((p) => p.role == 'director'),
+    ],
     extras: _list(j['extras'], (m) => Img.fromJson(m)!),
     sources: _list(j['sources'], SourceInfo.fromJson),
     seasons: _list(j['seasons'], SeasonInfo.fromJson),
