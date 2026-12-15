@@ -26,7 +26,8 @@ type Server struct {
 	Scanner  *scan.Scanner    // nil in tests that do not need it
 	Artwork  *artwork.Service // nil in tests that do not need it
 
-	limit limiter
+	limit   limiter
+	private unlocks
 }
 
 func (s *Server) Handler() http.Handler {
@@ -38,7 +39,14 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /login", s.loginPage)
 	mux.HandleFunc("POST /login", s.loginPage)
 	mux.Handle("GET /api/openlist/list", s.auth(http.HandlerFunc(s.openListList)))
-	mux.Handle("GET /api/libraries", s.auth(http.HandlerFunc(s.libraries)))
+	mux.Handle("GET /api/libraries", s.auth(http.HandlerFunc(s.libraryList)))
+	mux.Handle("GET /api/libraries/{id}/items", s.auth(http.HandlerFunc(s.libraryItems)))
+	mux.Handle("GET /api/home", s.auth(http.HandlerFunc(s.home)))
+	mux.Handle("GET /api/collections/{id}", s.auth(http.HandlerFunc(s.collection)))
+	mux.Handle("GET /api/items/{id}", s.auth(http.HandlerFunc(s.itemDetail)))
+	mux.Handle("GET /api/search", s.auth(http.HandlerFunc(s.search)))
+	mux.Handle("POST /api/private/unlock", s.auth(http.HandlerFunc(s.privateUnlock)))
+	mux.Handle("POST /api/private/lock", s.auth(http.HandlerFunc(s.privateLock)))
 	mux.Handle("POST /api/scan", s.auth(http.HandlerFunc(s.startScan)))
 	mux.Handle("GET /api/scan", s.auth(http.HandlerFunc(s.scanStatus)))
 	mux.Handle("GET /api/image/{id}", s.auth(http.HandlerFunc(s.image)))

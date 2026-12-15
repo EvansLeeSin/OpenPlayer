@@ -11,37 +11,6 @@ import (
 	"github.com/EvansLeeSin/OpenPlayer/server/internal/scan"
 )
 
-type libraryOut struct {
-	ID        int64  `json:"id"`
-	Name      string `json:"name"`
-	Private   bool   `json:"private"`
-	CardShape string `json:"cardShape"`
-	Items     int    `json:"items"`
-	Missing   int    `json:"missing"`
-}
-
-func (s *Server) libraries(w http.ResponseWriter, r *http.Request) {
-	rows, err := s.Store.DB.QueryContext(r.Context(), `SELECT l.id, l.name, l.private, l.card_shape,
-		(SELECT COUNT(*) FROM media_item m WHERE m.library_id=l.id AND m.status='ok'),
-		(SELECT COUNT(*) FROM media_item m WHERE m.library_id=l.id AND m.status='missing')
-		FROM library l ORDER BY l.sort_order, l.id`)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "db", err.Error())
-		return
-	}
-	defer rows.Close()
-	out := []libraryOut{}
-	for rows.Next() {
-		var l libraryOut
-		if err := rows.Scan(&l.ID, &l.Name, &l.Private, &l.CardShape, &l.Items, &l.Missing); err != nil {
-			writeError(w, http.StatusInternalServerError, "db", err.Error())
-			return
-		}
-		out = append(out, l)
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"libraries": out})
-}
-
 func (s *Server) startScan(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		LibraryID int64 `json:"libraryId"`
