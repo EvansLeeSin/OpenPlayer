@@ -131,6 +131,19 @@ func (w *writer) item(it *detect.Item) (int64, error) {
 	}
 	added := addedAt(it)
 
+	// A library picked by hand in the app wins over the root's library;
+	// the item then leaves its folder's collection.
+	libID := w.root.LibraryID
+	var coll any = collID
+	var override int64
+	err = w.tx.QueryRowContext(w.ctx, "SELECT library_id FROM item_library_override WHERE source_id=? AND ext_key=?", w.root.SourceID, it.Key).Scan(&override)
+	if err != nil && err != sql.ErrNoRows {
+		return 0, err
+	}
+	if override != 0 && override != w.root.LibraryID {
+		libID, coll = override, nil
+	}
+
 	var id int64
 	var oldArt string
 	err = w.tx.QueryRowContext(w.ctx, "SELECT id, art_json FROM media_item WHERE source_id=? AND ext_key=?", w.root.SourceID, it.Key).Scan(&id, &oldArt)
@@ -139,7 +152,7 @@ func (w *writer) item(it *detect.Item) (int64, error) {
 		return 0, err
 	}
 	args := []any{
-		w.root.LibraryID, w.root.ID, collID, it.Kind, it.Title, nullStr(doc.OriginalTitle), sortTitle, py,
+		libID, w.root.ID, coll, it.Kind, it.Title, nullStr(doc.OriginalTitle), sortTitle, py,
 		nullInt(it.Year), nullStr(doc.Plot), nullStr(doc.Tagline), nullFloat(doc.Rating), nullInt(doc.Runtime),
 		nullStr(premiered), nullStr(doc.MPAA), nullStr(studio), nullStr(strings.Join(doc.Directors, " / ")),
 		jsonText(doc.UniqueIDs), jsonText(doc.Genres), jsonText(doc.Tags), jsonText(doc.Extra),

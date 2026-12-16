@@ -56,7 +56,7 @@ func get(t *testing.T, url, token string) (*http.Response, map[string]any) {
 func TestHealthIsPublic(t *testing.T) {
 	srv := newTestServer(t)
 	res, body := get(t, srv.URL+"/api/health", "")
-	if res.StatusCode != 200 || body["status"] != "ok" || body["schema"] != float64(3) {
+	if res.StatusCode != 200 || body["status"] != "ok" || body["schema"] != float64(4) {
 		t.Fatalf("health = %d %v", res.StatusCode, body)
 	}
 }

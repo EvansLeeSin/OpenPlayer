@@ -13,7 +13,7 @@ func TestOpenMigratesAndIsIdempotent(t *testing.T) {
 		t.Fatal(err)
 	}
 	v, err := s.SchemaVersion(ctx)
-	if err != nil || v != 3 {
+	if err != nil || v != 4 {
 		t.Fatalf("version = %d, err = %v", v, err)
 	}
 	if _, err := s.DB.ExecContext(ctx, "INSERT INTO source(type,name) VALUES('openlist','home')"); err != nil {

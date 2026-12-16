@@ -98,6 +98,7 @@ type Item struct {
 
 type Report struct {
 	Items       []*Item  `json:"items"`
+	Merged      []string `json:"merged,omitempty"` // keys folded into another item or dropped as junk
 	SkippedDirs []string `json:"skippedDirs,omitempty"`
 	JunkNFO     []string `json:"junkNfo,omitempty"`
 	Errors      []string `json:"errors,omitempty"`
@@ -114,6 +115,7 @@ type detector struct {
 func Detect(ctx context.Context, root *Dir, load NFOLoader) *Report {
 	d := &detector{ctx: ctx, load: load, root: root.Path, rep: &Report{}}
 	d.dir(root)
+	d.rep.Items, d.rep.Merged = MergeByCode(d.rep.Items)
 	return d.rep
 }
 
@@ -174,10 +176,29 @@ func (dt *detector) loadNFO(p string) []*nfo.Doc {
 	return docs
 }
 
+// A video this much smaller than the biggest one in its folder (and small
+// in absolute terms) is a sample, trailer or advertisement next to the
+// real file, not a title of its own.
+const (
+	companionRatio = 20
+	companionMax   = 200 << 20
+)
+
+// IsCompanion reports whether a video of size sits next to a much bigger one.
+func IsCompanion(size, biggest int64) bool {
+	return size > 0 && size < companionMax && size*companionRatio < biggest
+}
+
 func videoFiles(d *Dir) (main []naming.File, sizes map[string]int64) {
 	sizes = map[string]int64{}
+	var biggest int64
 	for _, f := range d.Files {
-		if naming.IsVideo(f.Name) && !naming.IsExtraVideo(f.Name) {
+		if naming.IsVideo(f.Name) && f.Size > biggest {
+			biggest = f.Size
+		}
+	}
+	for _, f := range d.Files {
+		if naming.IsVideo(f.Name) && !naming.IsExtraVideo(f.Name) && !IsCompanion(f.Size, biggest) {
 			main = append(main, naming.File{Name: f.Name, Size: f.Size})
 			sizes[f.Name] = f.Size
 		}

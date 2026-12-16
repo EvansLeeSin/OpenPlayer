@@ -39,6 +39,9 @@ var browseFiles = map[string]string{
 	"/m/私密/ABC-123/ABC-123.mp4":                    "v",
 }
 
+// testScanner is the scanner of the last browseServer (rescans in tests).
+var testScanner *scan.Scanner
+
 func fakeList(_ context.Context, dir string) ([]detect.Entry, error) {
 	dir = strings.TrimSuffix(dir, "/") + "/"
 	seen := map[string]bool{}
@@ -83,6 +86,7 @@ func browseServer(t *testing.T) *httptest.Server {
 	if _, err := sc.Run(ctx, 0); err != nil {
 		t.Fatal(err)
 	}
+	testScanner = sc
 	ol, err := openlist.New(openlist.Config{URL: "http://ol.internal:5244", PublicURL: "http://ol.lan:5244", Token: "oltoken"})
 	if err != nil {
 		t.Fatal(err)

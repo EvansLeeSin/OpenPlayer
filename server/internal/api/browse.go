@@ -578,6 +578,7 @@ type seasonOut struct {
 type detailOut struct {
 	ID            int64       `json:"id"`
 	Library       libInfo     `json:"library"`
+	HomeLibraryID int64       `json:"homeLibraryId"` // the library its folder belongs to
 	Kind          string      `json:"kind"`
 	Title         string      `json:"title"`
 	OriginalTitle string      `json:"originalTitle,omitempty"`
@@ -663,6 +664,9 @@ func (s *Server) loadDetail(ctx context.Context, id int64, unlocked bool) (*deta
 		return nil, errLocked
 	}
 	d.Library = *l
+	if err := db.QueryRowContext(ctx, "SELECT r.library_id FROM media_item m JOIN library_root r ON r.id=m.root_id WHERE m.id=?", id).Scan(&d.HomeLibraryID); err != nil {
+		d.HomeLibraryID = l.ID
+	}
 	d.OriginalTitle, d.Plot, d.Tagline = orig.String, plot.String, tagline.String
 	if d.OriginalTitle == d.Title {
 		d.OriginalTitle = ""

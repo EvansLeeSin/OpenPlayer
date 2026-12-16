@@ -30,6 +30,22 @@ var partRe = regexp.MustCompile(`(?i)^(.*?)[ ._-]*(?:cd|dvd|disc|disk|part|pt)[ 
 var numSuffixRe = regexp.MustCompile(`^(.*\S)[._-](\d{1,2})$`)
 var letterSuffixRe = regexp.MustCompile(`^(.*\d)([a-hA-H])$`)
 
+// PartNumber returns the part number a file name announces ("-CD2",
+// "part3", "_2", "abc-123b" → 2), or 0 when it has none.
+func PartNumber(base string) int {
+	if _, n, ok := partOf(base); ok {
+		return n
+	}
+	if m := numSuffixRe.FindStringSubmatch(base); m != nil {
+		n, _ := strconv.Atoi(m[2])
+		return n
+	}
+	if m := letterSuffixRe.FindStringSubmatch(base); m != nil {
+		return int(strings.ToLower(m[2])[0]-'a') + 1
+	}
+	return 0
+}
+
 // partOf returns the explicit part number in a base name ("-CD2", "part3").
 func partOf(base string) (stem string, part int, ok bool) {
 	if m := partRe.FindStringSubmatch(base); m != nil && strings.TrimSpace(m[1]) != "" {

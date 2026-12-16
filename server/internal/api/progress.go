@@ -93,12 +93,22 @@ func (s *Server) progress(w http.ResponseWriter, r *http.Request) {
 	_, err = s.Store.DB.ExecContext(ctx, `INSERT INTO playback_state(play_source_id, part_no, position, duration, finished, updated_at, device)
 		VALUES(?,?,?,?,?,?,?) ON CONFLICT(play_source_id) DO UPDATE SET part_no=excluded.part_no, position=excluded.position,
 		duration=excluded.duration, finished=excluded.finished, updated_at=excluded.updated_at, device=excluded.device`,
-		body.SourceID, body.Part, pos, nullInt(dur), finished, time.Now().UTC().Format(time.RFC3339), body.Device)
+		body.SourceID, body.Part, pos, nullInt(dur), finished, nowText(), body.Device)
 	if err != nil {
 		s.writeLookupError(w, err, "播放来源")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"finished": finished})
+}
+
+// testNow overrides the clock in tests.
+var testNow func() string
+
+func nowText() string {
+	if testNow != nil {
+		return testNow()
+	}
+	return time.Now().UTC().Format(time.RFC3339)
 }
 
 func nullInt(n int) any {
@@ -305,6 +315,17 @@ func (s *Server) continueWatching(ctx context.Context, unlocked bool) ([]continu
 		list = append(list, x)
 	}
 	rows.Close()
+	dismissed := map[int64]string{}
+	if drows, err := db.QueryContext(ctx, "SELECT item_id, dismissed_at FROM continue_dismissed"); err == nil {
+		for drows.Next() {
+			var id int64
+			var at string
+			if drows.Scan(&id, &at) == nil {
+				dismissed[id] = at
+			}
+		}
+		drows.Close()
+	}
 	seen := map[int64]bool{}
 	var out []continueOut
 	for _, x := range list {
@@ -321,6 +342,9 @@ func (s *Server) continueWatching(ctx context.Context, unlocked bool) ([]continu
 			continue
 		}
 		seen[x.item] = true
+		if at, ok := dismissed[x.item]; ok && at >= x.updated {
+			continue
+		}
 		var c continueOut
 		var private bool
 		var p [2]struct {

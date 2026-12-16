@@ -48,6 +48,8 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /api/play/{id}", s.auth(http.HandlerFunc(s.play)))
 	mux.Handle("POST /api/progress", s.auth(http.HandlerFunc(s.progress)))
 	mux.Handle("POST /api/items/{id}/watched", s.auth(http.HandlerFunc(s.setWatched)))
+	mux.Handle("POST /api/items/{id}/library", s.auth(http.HandlerFunc(s.moveItem)))
+	mux.Handle("DELETE /api/continue/{id}", s.auth(http.HandlerFunc(s.dismissContinue)))
 	mux.Handle("POST /api/private/unlock", s.auth(http.HandlerFunc(s.privateUnlock)))
 	mux.Handle("POST /api/private/lock", s.auth(http.HandlerFunc(s.privateLock)))
 	mux.Handle("POST /api/scan", s.auth(http.HandlerFunc(s.startScan)))

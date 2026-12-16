@@ -74,7 +74,7 @@ func IgnoreMarker(name string) bool {
 	return false
 }
 
-var extraVideoRe = regexp.MustCompile(`(?i)(^|[ ._~-])(trailer|sample|featurette|behindthescenes|deleted|interview|short|teaser|clip)\d*$`)
+var extraVideoRe = regexp.MustCompile(`(?i)(^|[ ._~-])(trailer|sample|featurette|behindthescenes|deleted|interview|short|teaser|clip)[ ._-]?(\d*|\(\d+\)|\[\d+\])$`)
 
 // IsExtraVideo reports trailers/samples that sit next to the main video.
 func IsExtraVideo(name string) bool {
