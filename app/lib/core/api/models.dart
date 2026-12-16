@@ -530,6 +530,7 @@ class ItemDetail {
   const ItemDetail({
     required this.id,
     required this.library,
+    this.homeLibraryId = 0,
     required this.kind,
     required this.title,
     required this.genres,
@@ -559,6 +560,9 @@ class ItemDetail {
 
   final int id;
   final LibInfo library;
+
+  /// The library its folder belongs to (differs after a manual move).
+  final int homeLibraryId;
   final String kind;
   final String title;
   final String originalTitle;
@@ -591,6 +595,7 @@ class ItemDetail {
   factory ItemDetail.fromJson(Map<String, dynamic> j) => ItemDetail(
     id: _int(j['id']),
     library: LibInfo.fromJson(j['library'] as Map<String, dynamic>),
+    homeLibraryId: _int(j['homeLibraryId']),
     kind: _str(j['kind']),
     title: _str(j['title']),
     originalTitle: _str(j['originalTitle']),

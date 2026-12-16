@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../app_scope.dart';
 import '../../core/api/models.dart';
@@ -49,6 +50,7 @@ class _DetailPageState extends State<DetailPage> {
   @override
   void dispose() {
     _progress?.removeListener(_load);
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -76,13 +78,24 @@ class _DetailPageState extends State<DetailPage> {
       (d?.fanart ?? d?.poster ?? widget.preview?.poster)?.color,
     );
     final tone = Color.lerp(OpColors.black, tint ?? OpColors.black, 0.22)!;
-    return Scaffold(
-      backgroundColor: OpColors.black,
-      body: wide
-          ? _wideLayout(context, d, tone)
-          : _phoneLayout(context, d, tone, size),
+    // Immersive: the picture runs under a transparent status bar.
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: const SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: Brightness.light,
+        statusBarBrightness: Brightness.dark,
+      ),
+      child: Scaffold(
+        backgroundColor: OpColors.black,
+        extendBodyBehindAppBar: true,
+        body: wide
+            ? _wideLayout(context, d, tone)
+            : _phoneLayout(context, d, tone, size),
+      ),
     );
   }
+
+  final _scroll = ScrollController();
 
   // ---- layouts ----
 
@@ -105,6 +118,7 @@ class _DetailPageState extends State<DetailPage> {
     return Stack(
       children: [
         CustomScrollView(
+          controller: _scroll,
           slivers: [
             SliverToBoxAdapter(
               child: SizedBox(
@@ -162,14 +176,29 @@ class _DetailPageState extends State<DetailPage> {
             ..._body(context, d, padding: 16),
           ],
         ),
+        // Nothing over the picture; once the text scrolls up under the
+        // status bar a dark strip fades in to keep the icons readable.
         Positioned(
           left: 0,
           right: 0,
           top: 0,
           height: MediaQuery.paddingOf(context).top,
-          child: const ColoredBox(color: Color(0x99000000)),
+          child: IgnorePointer(
+            child: ListenableBuilder(
+              listenable: _scroll,
+              builder: (context, _) {
+                final top = MediaQuery.paddingOf(context).top;
+                final off = _scroll.hasClients ? _scroll.offset : 0.0;
+                final t = ((off - (headerH - top - 24)) / 32).clamp(0.0, 1.0);
+                return ColoredBox(
+                  color: Colors.black.withValues(alpha: 0.85 * t),
+                );
+              },
+            ),
+          ),
         ),
         _backButton(context),
+        _menuButton(context, d),
       ],
     );
   }
@@ -228,6 +257,7 @@ class _DetailPageState extends State<DetailPage> {
                 ),
               ),
               _backButton(context),
+              _menuButton(context, d),
             ],
           ),
         ),
@@ -245,6 +275,93 @@ class _DetailPageState extends State<DetailPage> {
         ),
       ],
     );
+  }
+
+  Widget _menuButton(BuildContext context, ItemDetail? d) => Positioned(
+    right: 0,
+    top: 0,
+    child: SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.all(8),
+        child: Material(
+          color: Colors.black.withValues(alpha: 0.35),
+          shape: const CircleBorder(),
+          child: IconButton(
+            tooltip: '更多',
+            icon: const Icon(Icons.more_vert, color: OpColors.screen),
+            onPressed: d == null ? null : () => _moveLibrary(d),
+          ),
+        ),
+      ),
+    ),
+  );
+
+  /// Shows the item in another library; files on the NAS stay put.
+  Future<void> _moveLibrary(ItemDetail d) async {
+    final api = AppScope.of(context).api;
+    final messenger = ScaffoldMessenger.of(context);
+    LibraryList libs;
+    try {
+      libs = (await api.libraries()).data;
+    } on OpException catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(e.message)));
+      return;
+    }
+    if (!mounted) return;
+    final target = await showModalBottomSheet<LibInfo>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(ctx).height * 0.7,
+          ),
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              const Padding(
+                padding: EdgeInsets.fromLTRB(20, 0, 20, 4),
+                child: Text('移到片库', style: OpType.sectionTitle),
+              ),
+              const Padding(
+                padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
+                child: Text(
+                  '只改在 App 里的归属，NAS 上的文件不动；重新扫描后依然有效。选回文件夹所在的片库即可还原。',
+                  style: OpType.meta,
+                ),
+              ),
+              for (final l in libs.libraries)
+                ListTile(
+                  leading: Icon(
+                    l.private ? Icons.lock_open : Icons.video_library_outlined,
+                    color: l.private ? OpColors.seal : OpColors.dim,
+                  ),
+                  title: Text(l.name),
+                  subtitle: l.id == d.homeLibraryId
+                      ? const Text('文件夹所在片库')
+                      : null,
+                  trailing: l.id == d.library.id
+                      ? const Icon(Icons.check, color: OpColors.gate)
+                      : null,
+                  onTap: () => Navigator.pop(ctx, l),
+                ),
+              if (libs.privateLocked > 0)
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(20, 8, 20, 12),
+                  child: Text('要移到私密片库，先在首页解锁私密库。', style: OpType.meta),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (target == null || target.id == d.library.id) return;
+    try {
+      await api.moveItem(d.id, target.id);
+      messenger.showSnackBar(SnackBar(content: Text('已移到「${target.name}」')));
+    } on OpException catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(e.message)));
+    }
   }
 
   Widget _backButton(BuildContext context) => Positioned(
@@ -751,7 +868,12 @@ class _DetailPageState extends State<DetailPage> {
       if (d.mpaa.isNotEmpty) ('分级', d.mpaa),
       if (d.genres.length > 3) ('类型', d.genres.join('　')),
       if (d.tags.isNotEmpty) ('标签', d.tags.take(12).join('　')),
-      ('片库', d.library.name),
+      (
+        '片库',
+        d.homeLibraryId != 0 && d.homeLibraryId != d.library.id
+            ? '${d.library.name}（手动移入）'
+            : d.library.name,
+      ),
       if (d.unscraped) ('来源', '没有 NFO，标题来自文件名'),
     ];
     return Column(

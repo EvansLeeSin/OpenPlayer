@@ -20,6 +20,7 @@ import 'package:openplayer/core/settings.dart';
 import 'package:openplayer/design/tokens.dart';
 import 'package:openplayer/design/widgets/op_image.dart';
 import 'package:openplayer/features/detail/detail_page.dart';
+import 'package:openplayer/features/library/libraries_page.dart';
 import 'package:openplayer/features/library/wall_page.dart';
 import 'package:openplayer/features/private/unlock_page.dart';
 import 'package:openplayer/features/shell/app_shell.dart';
@@ -775,6 +776,11 @@ void main() {
       tablet,
       () => const DetailPage(id: 201),
     ),
+    skip: skip,
+  );
+  testWidgets(
+    'libraries',
+    (t) => shot(t, '13-libraries', phone, () => const Scaffold(body: LibrariesPage())),
     skip: skip,
   );
 }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../app_scope.dart';
 import '../../core/api/models.dart';
+import '../../core/api/op_api.dart';
 import '../../design/tokens.dart';
 import '../../design/type.dart';
 import '../../design/widgets/entry_card.dart';
@@ -268,6 +269,53 @@ class _ContinueCard extends StatelessWidget {
   const _ContinueCard({required this.entry});
   final ContinueEntry entry;
 
+  Future<void> _menu(BuildContext context, Entry preview) async {
+    final api = AppScope.of(context).api;
+    final messenger = ScaffoldMessenger.of(context);
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+              child: Text(
+                entry.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: OpType.sectionTitle.copyWith(fontSize: 17),
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.info_outline, color: OpColors.screen),
+              title: const Text('查看详情'),
+              onTap: () => Navigator.pop(ctx, 'detail'),
+            ),
+            ListTile(
+              leading: const Icon(
+                Icons.remove_circle_outline,
+                color: OpColors.screen,
+              ),
+              title: const Text('从继续观看中移除'),
+              subtitle: const Text('播放进度保留，再次播放时会重新出现'),
+              onTap: () => Navigator.pop(ctx, 'remove'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!context.mounted) return;
+    if (choice == 'detail') openEntry(context, preview);
+    if (choice == 'remove') {
+      try {
+        await api.dismissContinue(entry.itemId);
+      } on OpException catch (e) {
+        messenger.showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final e = entry;
@@ -289,7 +337,7 @@ class _ContinueCard extends StatelessWidget {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: () => playSource(context, e.sourceId),
-        onLongPress: () => openEntry(context, preview),
+        onLongPress: () => _menu(context, preview),
         child: ExcludeSemantics(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,

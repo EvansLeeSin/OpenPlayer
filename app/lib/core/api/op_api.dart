@@ -266,6 +266,22 @@ class OpApi {
     return j['finished'] == true;
   }
 
+  /// Shows the item in another library (files are not moved).
+  Future<void> moveItem(int itemId, int libraryId) async {
+    await _send(
+      'POST',
+      '/api/items/$itemId/library',
+      body: {'libraryId': libraryId},
+    );
+    progressChanged.value++;
+  }
+
+  /// Takes an item off "continue watching" until it is played again.
+  Future<void> dismissContinue(int itemId) async {
+    await _send('DELETE', '/api/continue/$itemId');
+    progressChanged.value++;
+  }
+
   Future<void> setWatched(int itemId, bool watched, {int episodeId = 0}) async {
     await _send(
       'POST',
