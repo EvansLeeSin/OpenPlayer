@@ -279,6 +279,15 @@ class _SettingsPageState extends State<SettingsPage> {
             onTap: () =>
                 _pick('视频渲染器', rendererModes, s.renderer, s.setRenderer),
           ),
+          SwitchListTile(
+            title: const Text('多声道音频输出'),
+            subtitle: const Text('外接 5.1 功放或电视时打开；手机、平板、耳机保持关闭，由播放器混成立体声'),
+            value: s.multichannelAudio,
+            onChanged: (v) async {
+              await s.setMultichannelAudio(v);
+              setState(() {});
+            },
+          ),
           head('测试工具'),
           ListTile(
             title: const Text('按目录浏览 OpenList'),

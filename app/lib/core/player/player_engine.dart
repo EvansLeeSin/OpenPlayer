@@ -98,6 +98,10 @@ abstract class PlayerEngine {
   Future<void> setHwdec(String mode);
   Future<void> setSpeed(double speed);
 
+  /// Seconds the audio is shifted (positive = later), for A/V sync.
+  double get audioDelay;
+  Future<void> setAudioDelay(double seconds);
+
   /// Key/value diagnostics (decoder, codecs, dropped frames…).
   Future<List<MapEntry<String, String>>> stats();
   Future<void> dispose();

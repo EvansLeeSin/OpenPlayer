@@ -13,6 +13,7 @@ class AppSettings {
   static const _kPassword = 'openlist.password';
   static const _kHwdec = 'player.hwdec';
   static const _kRenderer = 'player.renderer';
+  static const _kMultichannel = 'player.multichannelAudio';
 
   final SharedPreferences _prefs;
 
@@ -52,4 +53,9 @@ class AppSettings {
   /// auto | gpu | gpu-next | mediacodec_embed
   String get renderer => _prefs.getString(_kRenderer) ?? 'auto';
   Future<void> setRenderer(String v) => _prefs.setString(_kRenderer, v);
+
+  /// Off: mpv downmixes to stereo (speakers, headphones, Bluetooth).
+  /// On: 5.1/7.1 goes out as is, for an amplifier or TV.
+  bool get multichannelAudio => _prefs.getBool(_kMultichannel) ?? false;
+  Future<void> setMultichannelAudio(bool v) => _prefs.setBool(_kMultichannel, v);
 }

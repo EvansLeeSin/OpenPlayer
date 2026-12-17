@@ -57,6 +57,7 @@ class MediaKitEngine implements PlayerEngine {
   static Future<MediaKitEngine> create({
     required String hwdec,
     required String rendererSetting,
+    bool multichannelAudio = false,
   }) async {
     final player = Player(
       configuration: const PlayerConfiguration(
@@ -80,6 +81,13 @@ class MediaKitEngine implements PlayerEngine {
     await native.setProperty('af', 'scaletempo2=max-speed=8');
     await native.setProperty('volume-max', '100');
     await native.setProperty('ao', 'audiotrack');
+    // Phones and tablets play stereo (speakers, headphones, Bluetooth). Let
+    // mpv downmix 5.1 itself: a multichannel AudioTrack drifted out of sync
+    // with DTS and stayed silent after switching to a 2.0 track.
+    await native.setProperty(
+      'audio-channels',
+      multichannelAudio ? 'auto-safe' : 'stereo',
+    );
     await native.setProperty('cache', 'yes');
     await native.setProperty('demuxer-max-back-bytes', '${50 * 1024 * 1024}');
     await native.setProperty('sub-auto', 'no');
@@ -278,6 +286,11 @@ class MediaKitEngine implements PlayerEngine {
     final all = player.state.tracks;
     if (track.kind == TrackKind.audio) {
       await player.setAudioTrack(all.audio.firstWhere((a) => a.id == track.id));
+      // Refill the new track from the current position; without it the
+      // switched-to track can stay silent until the next seek.
+      try {
+        await _native.command(['seek', '0', 'relative+exact']);
+      } catch (_) {}
     } else {
       await player.setSubtitleTrack(
         all.subtitle.firstWhere((s) => s.id == track.id),
@@ -293,6 +306,17 @@ class MediaKitEngine implements PlayerEngine {
 
   @override
   Future<void> setSpeed(double speed) => player.setRate(speed);
+
+  double _audioDelay = 0;
+
+  @override
+  double get audioDelay => _audioDelay;
+
+  @override
+  Future<void> setAudioDelay(double seconds) async {
+    _audioDelay = seconds;
+    await _native.setProperty('audio-delay', seconds.toStringAsFixed(2));
+  }
 
   @override
   Future<List<MapEntry<String, String>>> stats() async {
@@ -328,6 +352,14 @@ class MediaKitEngine implements PlayerEngine {
       MapEntry(
         '音频',
         '${await p('audio-codec')}  ${await p('audio-params/channel-count')} 声道  ${await p('audio-params/samplerate')} Hz',
+      ),
+      MapEntry(
+        '音频输出',
+        '${await p('current-ao')}  ${await p('audio-out-params/channel-count')} 声道  ${await p('audio-out-params/format')}',
+      ),
+      MapEntry(
+        '音画同步',
+        '偏差 ${await p('avsync')} 秒  手动延迟 ${await p('audio-delay')} 秒',
       ),
       MapEntry(
         '字幕',

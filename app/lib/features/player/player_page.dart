@@ -137,6 +137,7 @@ class _PlayerPageState extends State<PlayerPage> {
       final engine = await MediaKitEngine.create(
         hwdec: widget.settings.hwdec,
         rendererSetting: widget.settings.renderer,
+        multichannelAudio: widget.settings.multichannelAudio,
       );
       if (!mounted) {
         await engine.dispose();
@@ -449,36 +450,108 @@ class _PlayerPageState extends State<PlayerPage> {
   Widget _check(bool on) =>
       on ? const Icon(Icons.check, color: OpColors.gate) : const SizedBox();
 
-  Future<void> _pickTrack() async {
+  Future<void> _pickSubtitle() async {
     final e = _engine;
     if (e == null) return;
-    final tracks = await e.tracks();
+    final tracks = (await e.tracks()).where((t) => t.kind == TrackKind.subtitle).toList();
     if (!mounted) return;
     await _sheet<void>(
-      (ctx) => ListView(
-        shrinkWrap: true,
-        children: [
-          _sheetTitle('字幕'),
-          for (final t in tracks.where((t) => t.kind == TrackKind.subtitle))
-            ListTile(
-              title: Text(t.label),
-              trailing: _check(t.selected),
-              onTap: () {
-                Navigator.pop(ctx);
-                e.selectTrack(t);
+      (ctx) => StatefulBuilder(
+        builder: (ctx, set) => ListView(
+          shrinkWrap: true,
+          children: [
+            _sheetTitle('字幕'),
+            for (final t in tracks)
+              ListTile(
+                title: Text(t.label),
+                trailing: _check(t.selected),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  e.selectTrack(t);
+                },
+              ),
+            SwitchListTile(
+              title: const Text('ASS 字幕改用纯文字显示'),
+              subtitle: const Text('特效字幕显示不出来时打开：去掉样式，只显示文字'),
+              value: e.forceOverlay,
+              onChanged: (v) {
+                e.setForceOverlay(v);
+                set(() {});
               },
             ),
-          _sheetTitle('音轨'),
-          for (final t in tracks.where((t) => t.kind == TrackKind.audio))
-            ListTile(
-              title: Text(t.label),
-              trailing: _check(t.selected),
-              onTap: () {
-                Navigator.pop(ctx);
-                e.selectTrack(t);
-              },
-            ),
-        ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _pickAudio() async {
+    final e = _engine;
+    if (e == null) return;
+    final tracks = (await e.tracks()).where((t) => t.kind == TrackKind.audio).toList();
+    if (!mounted) return;
+    String fmtDelay(double d) => d == 0 ? '0 秒' : '${d > 0 ? '+' : '−'}${d.abs().toStringAsFixed(1)} 秒';
+    await _sheet<void>(
+      (ctx) => StatefulBuilder(
+        builder: (ctx, set) {
+          Future<void> shift(double by) async {
+            final v = by == 0 ? 0.0 : ((e.audioDelay + by) * 10).roundToDouble() / 10;
+            await e.setAudioDelay(v);
+            set(() {});
+          }
+
+          return ListView(
+            shrinkWrap: true,
+            children: [
+              _sheetTitle('音轨'),
+              for (final t in tracks)
+                ListTile(
+                  title: Text(t.label),
+                  trailing: _check(t.selected),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    e.selectTrack(t);
+                  },
+                ),
+              const Divider(height: 24),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 8, 0),
+                child: Row(
+                  children: [
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('声音和画面对不上'),
+                          Text('声音比口型早就点 +，晚就点 −', style: OpType.meta),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: '声音提前 0.1 秒',
+                      icon: const Icon(Icons.remove),
+                      onPressed: () => shift(-0.1),
+                    ),
+                    SizedBox(
+                      width: 64,
+                      child: Text(fmtDelay(e.audioDelay), textAlign: TextAlign.center),
+                    ),
+                    IconButton(
+                      tooltip: '声音推迟 0.1 秒',
+                      icon: const Icon(Icons.add),
+                      onPressed: () => shift(0.1),
+                    ),
+                    TextButton(
+                      onPressed: e.audioDelay == 0 ? null : () => shift(0),
+                      child: const Text('归零'),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 8),
+            ],
+          );
+        },
       ),
     );
   }
@@ -555,15 +628,6 @@ class _PlayerPageState extends State<PlayerPage> {
                 },
               ),
             SwitchListTile(
-              title: const Text('ASS 字幕改用纯文字显示'),
-              subtitle: const Text('特效字幕显示不出来时打开：去掉样式，只显示文字'),
-              value: e.forceOverlay,
-              onChanged: (v) {
-                e.setForceOverlay(v);
-                set(() {});
-              },
-            ),
-            SwitchListTile(
               title: const Text('播放诊断'),
               subtitle: Text('解码器、码率、丢帧；渲染器 ${e.renderer}（在设置里修改）'),
               value: _showStats,
@@ -609,7 +673,7 @@ class _PlayerPageState extends State<PlayerPage> {
     if (_errors.isNotEmpty) b.writeln('错误：${_errors.join(' | ')}');
     final log = _engine?.recentLog ?? const [];
     final interesting = RegExp(
-      r'error|warn|fail|cannot|could not|sub|ass|font|vo/|hwdec|decoder|codec',
+      r'error|warn|fail|cannot|could not|sub|ass|font|vo/|ao/|audio|hwdec|decoder|codec|desync|a-v',
       caseSensitive: false,
     );
     final lines = log.where(interesting.hasMatch).toList();
@@ -985,7 +1049,8 @@ class _PlayerPageState extends State<PlayerPage> {
                       onPressed: _next,
                     ),
                   const SizedBox(width: 4),
-                  _textButton('字幕/音轨', _pickTrack),
+                  _textButton('字幕', _pickSubtitle),
+                  _textButton('音轨', _pickAudio),
                   _textButton(
                     '${e.speed == e.speed.roundToDouble() ? e.speed.toStringAsFixed(1) : e.speed}x',
                     _pickSpeed,
